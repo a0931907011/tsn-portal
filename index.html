@@ -1237,7 +1237,12 @@
       `;
     }
 
+    function getActiveEmp() {
+      return state.employees.find(e => e.id === state.activeEmpId) || state.employees[0];
+    }
+
     function renderDeptDetail(deptId, role) {
+      const activeEmp = getActiveEmp();
       if (deptId === 'hr') {
         const subTabs = [
           { id: 'punch', label: '掃碼打卡' },
