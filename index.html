@@ -674,6 +674,31 @@
         truck: { revenue: 7250, customers: 22, avg: 330, syncTime: '今日 20:00（肚肚 POS）' },
         tsmc: { revenue: 6700, customers: 18, avg: 372, syncTime: '今日 19:45（肚肚 POS）' }
       },
+      dudooSummary: {
+        storeName: '泰膳娘泰式料理',
+        storeCode: '888',
+        reportDate: '2026-11-29',
+        period: '2026-11-01 ~ 2026-11-30',
+        sourceFile: '付款方式總表20261129.csv',
+        totalAmount: 724214,
+        totalOrders: 733,
+        avgTicket: 988,
+        payments: [
+          { name: '現金', amount: 378936 },
+          { name: 'LinePay (立牌)', amount: 161069 },
+          { name: '信用卡', amount: 91562 },
+          { name: 'foodpanda(線上)', amount: 31503 },
+          { name: 'UberEats(線上)', amount: 21014 },
+          { name: '肚肚線上金流(線上)', amount: 20560 },
+          { name: '台灣PAY (立牌)', amount: 19570 }
+        ],
+        channels: [
+          { name: '內用', amount: 422058, count: 233 },
+          { name: '外送', amount: 127155, count: 161 },
+          { name: '外帶', amount: 118206, count: 240 },
+          { name: '自取', amount: 56795, count: 99 }
+        ]
+      },
       pettyCashInitial: 10000,
       cashLedger: [
         { id: 'CSH-01', date: '2026-11-20', site: 'madou', siteName: '麻豆', staff: 'A員', type: 'expense', category: '加油費', amount: 1000, payMode: 'advance', note: '外送機車加油（已附發票）' },
@@ -1517,15 +1542,20 @@
         const cash = computePettyCashMetrics(state.store);
 
         if (state.finSubTab === 'pos') {
+          const dd = state.dudooSummary;
           return `
             ${tabBar}
             <div class="bg-gradient-to-br from-teal-800 to-teal-950 text-white rounded-2xl p-3.5 shadow-sm space-y-2.5">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-1.5">
                 <span class="text-xs font-bold flex items-center gap-1.5">
                   <i data-lucide="monitor-smartphone" class="w-4 h-4 text-amber-300"></i>
-                  <span>肚肚 POS 當日營運（${getSiteName(state.store)}）</span>
+                  <span>肚肚 POS 營運（${getSiteName(state.store)}）</span>
                 </span>
-                <button id="btn-sync-dudoo" type="button" class="text-[10px] px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 transition font-semibold">模擬同步 POS</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="dudoo-csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
+                  <button id="btn-import-dudoo-csv" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-amber-400 text-teal-950 hover:bg-amber-300 transition font-bold">匯入肚肚 CSV</button>
+                  <button id="btn-sync-dudoo" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 transition font-semibold">模擬同步</button>
+                </div>
               </div>
               <div class="grid grid-cols-3 gap-2 text-center">
                 <div class="bg-white/10 rounded-xl p-2">
@@ -1542,6 +1572,55 @@
                 </div>
               </div>
               <div class="text-[10px] text-teal-200/80 text-right">資料來源：${pos.syncTime}</div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-3.5 border border-teal-200 space-y-2.5 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-[#12372a]">肚肚《付款方式彙總表》實績</div>
+                  <div class="text-[10px] text-stone-400">${dd.storeName} (#${dd.storeCode})・${dd.period}</div>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold shrink-0">${dd.totalOrders} 筆</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div class="p-2.5 rounded-xl bg-teal-50 border border-teal-200/70">
+                  <div class="text-[10px] text-teal-700">區間付款總額</div>
+                  <div class="text-base font-bold text-teal-950 mt-0.5">$${dd.totalAmount.toLocaleString()}</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200/70">
+                  <div class="text-[10px] text-stone-500">平均單筆金額</div>
+                  <div class="text-base font-bold text-stone-800 mt-0.5">$${dd.avgTicket.toLocaleString()}</div>
+                </div>
+              </div>
+
+              <div>
+                <div class="text-[10px] font-bold text-stone-500 mb-1.5">付款方式拆解（來源：${dd.sourceFile}）</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  ${dd.payments.map(pm => {
+                    const pct = dd.totalAmount > 0 ? ((pm.amount / dd.totalAmount) * 100).toFixed(1) : '0.0';
+                    return `
+                      <div class="p-2 rounded-xl bg-stone-50 border border-stone-100 flex items-center justify-between gap-1 text-[11px]">
+                        <span class="text-stone-600 truncate">${pm.name}</span>
+                        <span class="font-bold text-stone-900 shrink-0">$${pm.amount.toLocaleString()} <span class="text-[9px] text-teal-700 font-normal">${pct}%</span></span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div>
+                <div class="text-[10px] font-bold text-stone-500 mb-1.5">通路類型統計（金額／筆數）</div>
+                <div class="grid grid-cols-4 gap-1.5 text-center">
+                  ${dd.channels.map(ch => `
+                    <div class="p-1.5 rounded-xl bg-amber-50/70 border border-amber-200/60">
+                      <div class="text-[10px] font-bold text-amber-900">${ch.name}</div>
+                      <div class="text-[11px] font-bold text-stone-900 mt-0.5">$${(ch.amount / 1000).toFixed(1)}k</div>
+                      <div class="text-[9px] text-stone-500">${ch.count} 筆</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
             </div>
 
             <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5">
@@ -2447,6 +2526,92 @@
         });
       }
 
+      const importDudooBtn = document.getElementById('btn-import-dudoo-csv');
+      const importDudooInput = document.getElementById('dudoo-csv-file-input');
+      if (importDudooBtn && importDudooInput) {
+        importDudooBtn.addEventListener('click', () => importDudooInput.click());
+        importDudooInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const text = String(ev.target.result || '').replace(/^\uFEFF/, '');
+              const parseCsvLine = (line) => {
+                const res = [];
+                let cur = '', inQ = false;
+                for (let i = 0; i < line.length; i++) {
+                  const c = line[i];
+                  if (c === '"') { inQ = !inQ; }
+                  else if (c === ',' && !inQ) { res.push(cur.trim()); cur = ''; }
+                  else { cur += c; }
+                }
+                res.push(cur.trim());
+                return res;
+              };
+              const rows = text.split(/\r?\n/).filter(l => l.trim()).map(parseCsvLine);
+              let reportDate = state.dudooSummary.reportDate;
+              let period = state.dudooSummary.period;
+              let headerIdx = -1;
+              rows.forEach((r, idx) => {
+                if (r[0] === '製表日期' && r[1]) reportDate = r[1];
+                if (r[0] === '營業日' && r[1]) period = `${r[1].slice(0, 10)} ~ ${(r[3] || r[1]).slice(0, 10)}`;
+                if (r.includes('分店名稱') && r.includes('付款總額')) headerIdx = idx;
+              });
+              if (headerIdx === -1 || headerIdx + 1 >= rows.length) {
+                showToast('找不到「分店名稱／付款總額」欄位，請確認為肚肚《付款方式彙總表》CSV');
+                return;
+              }
+              const headers = rows[headerIdx];
+              const dataRows = rows.slice(headerIdx + 1);
+              const targetRow = dataRows.find(r => r[0] && r[0] !== '總計') || dataRows[0];
+              const totalRow = dataRows.find(r => r[0] === '總計') || targetRow;
+              const numAt = (idx) => idx >= 0 ? (Number(String(totalRow[idx] || '0').replace(/,/g, '')) || 0) : 0;
+
+              const idxTotal = headers.indexOf('付款總額');
+              const idxIn = headers.indexOf('內用');
+              const payments = [];
+              if (idxTotal >= 0 && idxIn > idxTotal) {
+                for (let c = idxTotal + 1; c < idxIn; c++) {
+                  const val = numAt(c);
+                  if (headers[c]) payments.push({ name: headers[c].replace(/\s+/g, ' '), amount: val });
+                }
+              }
+              payments.sort((a, b) => b.amount - a.amount);
+
+              const channelNames = ['內用', '外送', '外帶', '自取'];
+              const channels = channelNames.map(cn => ({
+                name: cn,
+                amount: numAt(headers.indexOf(cn)),
+                count: numAt(headers.indexOf(cn + '筆數'))
+              }));
+              const totalAmount = numAt(idxTotal);
+              const totalOrders = channels.reduce((s, c) => s + c.count, 0);
+              const avgTicket = totalOrders > 0 ? Math.round(totalAmount / totalOrders) : 0;
+
+              state.dudooSummary = {
+                storeName: targetRow[0] || '泰膳娘泰式料理',
+                storeCode: targetRow[1] || '888',
+                reportDate,
+                period,
+                sourceFile: file.name,
+                totalAmount,
+                totalOrders,
+                avgTicket,
+                payments,
+                channels
+              };
+              try { localStorage.setItem('tsn_portal_dudoo_v1', JSON.stringify(state.dudooSummary)); } catch (_) {}
+              renderPhone();
+              showToast(`已匯入肚肚報表「${file.name}」：$${totalAmount.toLocaleString()}（${totalOrders} 筆）`);
+            } catch (err) {
+              showToast('肚肚 CSV 解析失敗，請確認檔案格式');
+            }
+          };
+          reader.readAsText(file, 'utf-8');
+        });
+      }
+
       const syncDudooBtn = document.getElementById('btn-sync-dudoo');
       if (syncDudooBtn) {
         syncDudooBtn.addEventListener('click', () => {
@@ -2832,6 +2997,16 @@
           state.employees = parsed.employees;
           state.scheduledLeaves = parsed.scheduledLeaves || state.scheduledLeaves;
           state.todayShifts = parsed.todayShifts;
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const savedDudoo = localStorage.getItem('tsn_portal_dudoo_v1');
+      if (savedDudoo) {
+        const parsedD = JSON.parse(savedDudoo);
+        if (parsedD && typeof parsedD.totalAmount === 'number') {
+          state.dudooSummary = parsedD;
         }
       }
     } catch (_) {}
