@@ -625,19 +625,45 @@
       leaveLimits: {
         '內場': 2, '外場': 1, '櫃台': 1, '炸台': 1, '湯台': 1, '砧板': 1, '主廚': 1, '外送': 1, '機動': 2
       },
+      activeScheduleDate: '2026-11-29',
+      tsnImportMeta: {
+        source: '泰膳娘排班備份_202611 (12).json',
+        totalShifts: 3214,
+        decShifts: 165,
+        eventsCount: 143
+      },
+      employees: [
+        { id: '9iHXkjUmUq2yyoWThO1n', name: '如如', role: '主廚', type: '月薪' },
+        { id: 'LFmfLVtK1Ck6gnPSirRj', name: '佳錡', role: '櫃台', type: '月薪' },
+        { id: 'QJ15Djx3X0671no27eQ0', name: '雅柔', role: '機動人員', type: 'PT' },
+        { id: 'cy4DqYgJawfpGafCNKdG', name: '憬霖', role: '炸台', type: 'PT' },
+        { id: 'cyp5GSYpv1n38166jKxU', name: '阿香', role: '主廚', type: '月薪' },
+        { id: 'j8SHaJ4lCP7niwQ1HXwm', name: '詩婷', role: '湯台', type: 'PT' },
+        { id: 'm0CbSbDDKdwscdmHtx6L', name: '芬姐', role: '機動人員', type: 'PT' },
+        { id: 'qfMaFZwYBvBwEGCrNXBt', name: '鴻櫻', role: '機動人員', type: 'PT' },
+        { id: 'ulTfidsE9qjNuKO21qZM', name: '阿妹', role: '炸台', type: 'PT' },
+        { id: 'x4Z0fPDqiRyPsKkdViGp', name: '世意', role: '機動人員', type: 'PT' },
+        { id: 'xg6mAbuqL4CKNs1j4WgB', name: '淽杺', role: '機動人員', type: 'PT' },
+        { id: 'emp_1781747033210', name: '辰辰', role: '機動人員', type: '月薪' },
+        { id: 'emp_1787894751586', name: '慧雯', role: '機動人員', type: 'PT' },
+        { id: 'emp_1793923812983', name: '昭容', role: '機動人員', type: '月薪' },
+        { id: 'POD2c9T00lWXiG7zfQg1', name: '淑德', role: '櫃台', type: 'PT' }
+      ],
       scheduledLeaves: [
-        { date: '2026-11-28', site: 'madou', station: '內場', staff: '小美' },
-        { date: '2026-11-28', site: 'madou', station: '內場', staff: '阿豪' },
-        { date: '2026-11-29', site: 'madou', station: '外場', staff: '小婷' },
-        { date: '2026-11-28', site: 'liujia', station: '櫃台', staff: '佩琪' }
+        { date: '2026-11-29', site: 'madou', station: '主廚', staff: '阿香', leaveLabel: '排休' },
+        { date: '2026-11-29', site: 'madou', station: '炸台', staff: '憬霖', leaveLabel: '排休' },
+        { date: '2026-11-29', site: 'madou', station: '機動', staff: '慧雯', leaveLabel: '排休' },
+        { date: '2026-11-29', site: 'madou', station: '櫃台', staff: '佳錡', leaveLabel: '排休' },
+        { date: '2026-11-29', site: 'madou', station: '機動', staff: '辰辰', leaveLabel: '公休' },
+        { date: '2026-11-29', site: 'madou', station: '機動', staff: '淽杺', leaveLabel: '公休' },
+        { date: '2026-11-29', site: 'liujia', station: '櫃台', staff: '淑德', leaveLabel: '六甲店休' }
       ],
       todayShifts: [
-        { name: '阿明（主廚）', site: 'madou', siteName: '麻豆', station: '主廚', preset: '月薪全班', segs: '09:30–13:30 / 16:30–20:30', hours: 8.0, punchStatus: '已打 2/4 卡（正常）' },
-        { name: '小美', site: 'madou', siteName: '麻豆', station: '炸台', preset: '月薪全班', segs: '09:30–13:30 / 16:30–20:30', hours: 8.0, punchStatus: '已打 2/4 卡（正常）' },
-        { name: '小婷', site: 'madou', siteName: '麻豆', station: '外場', preset: 'PT午班', segs: '11:00–14:00', hours: 3.0, punchStatus: '已打 1/2 卡（正常）' },
-        { name: '阿傑', site: 'madou', siteName: '麻豆', station: '外送', preset: 'PT晚班', segs: '17:00–21:00', hours: 4.0, punchStatus: '尚未到班' },
-        { name: '佩琪', site: 'liujia', siteName: '六甲', station: '櫃台', preset: '月薪全班', segs: '09:30–13:30 / 16:30–20:30', hours: 8.0, punchStatus: '已打 2/4 卡（遲到8分）' },
-        { name: '志偉', site: 'truck', siteName: '餐車', station: '機動', preset: '早班', segs: '09:30–13:30', hours: 4.0, punchStatus: '已打 2/2 卡（正常）' }
+        { name: '如如（主廚）', site: 'madou', siteName: '麻豆', station: '主廚', preset: '月薪全班', segs: '09:30–13:30 / 16:30–20:30', hours: 8.0, punchStatus: '已打 2/4 卡（正常）' },
+        { name: '雅柔（PT）', site: 'madou', siteName: '麻豆', station: '外場', preset: 'PT兩段班', segs: '09:30–13:30 / 16:30–20:30', hours: 8.0, punchStatus: '已打 2/4 卡（正常）' },
+        { name: '詩婷（PT）', site: 'madou', siteName: '麻豆', station: '湯台', preset: 'PT兩段班', segs: '10:00–13:30 / 17:00–20:30', hours: 7.0, punchStatus: '已打 2/4 卡（正常）' },
+        { name: '鴻櫻（PT）', site: 'madou', siteName: '麻豆', station: '外場', preset: 'PT兩段班', segs: '10:00–13:30 / 17:00–20:30', hours: 7.0, punchStatus: '已打 2/4 卡（正常）' },
+        { name: '昭容（月薪）', site: 'madou', siteName: '麻豆', station: '內場', preset: '月薪全班', segs: '10:00–13:30 / 17:00–20:30', hours: 7.0, punchStatus: '已打 2/4 卡（正常）' }
       ],
 
       posStats: {
@@ -1232,7 +1258,7 @@
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">排休日期</label>
-                  <input id="sched-date" type="date" value="2026-11-28" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
+                  <input id="sched-date" type="date" value="${state.activeScheduleDate}" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
                 </div>
                 <div>
                   <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">據點</label>
@@ -1243,7 +1269,7 @@
               </div>
 
               <div>
-                <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">所屬工作崗位（防呆測試：麻豆 11/28 內場已滿 2 人）</label>
+                <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">所屬工作崗位（已載入 ${state.activeScheduleDate} 排休上限檢查）</label>
                 <select id="sched-station" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50">
                   ${WORKSTATIONS.map(w => `<option value="${w}">${w}（單日排休上限 ${state.leaveLimits[w] || 1} 人）</option>`).join('')}
                 </select>
@@ -1252,18 +1278,29 @@
               <button type="submit" class="w-full py-2 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 transition">送出排休申請（自動檢查上限）</button>
             </form>
 
-            <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-stone-800">目前已登記排休名單</span>
-                <button id="btn-import-tsn-json" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 font-semibold hover:bg-purple-100 transition">匯入原 tsn-app .json</button>
+            <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <span class="text-xs font-bold text-stone-800">目前已登記排休名單</span>
+                  <div class="text-[10px] text-stone-400 mt-0.5">已同步 ${state.employees.length} 位夥伴・12月已排 ${state.tsnImportMeta.decShifts} 筆</div>
+                </div>
+                <input id="tsn-json-file-input" type="file" accept=".json,application/json" class="hidden" />
+                <button id="btn-import-tsn-json" type="button" class="shrink-0 text-[10px] px-2.5 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 transition shadow-sm">匯入 tsn-app .json</button>
+              </div>
+              <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-between">
+                <span class="truncate">來源：${state.tsnImportMeta.source}</span>
+                <span class="font-bold shrink-0 ml-2">${state.activeScheduleDate}</span>
               </div>
               <div class="space-y-1.5">
-                ${siteLeaves.map(l => `
+                ${siteLeaves.length === 0
+                  ? '<div class="text-center py-3 text-xs text-stone-400">此據點當日無排休紀錄</div>'
+                  : siteLeaves.map(l => `
                   <div class="flex items-center justify-between p-2 rounded-xl bg-stone-50 text-xs">
                     <div>
                       <span class="font-bold text-stone-800">${l.staff}</span>
                       <span class="text-stone-400 mx-1">•</span>
                       <span class="text-stone-600">${getSiteName(l.site)}／${l.station}</span>
+                      ${l.leaveLabel ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${l.leaveLabel}</span>` : ''}
                     </div>
                     <span class="text-[11px] font-semibold text-emerald-700">${l.date}</span>
                   </div>
@@ -2260,16 +2297,153 @@
       }
 
       const importTsnBtn = document.getElementById('btn-import-tsn-json');
-      if (importTsnBtn) {
-        importTsnBtn.addEventListener('click', () => {
-          showToast('已相容讀取原 tsn-app 備份格式（5據點／5班別規則已載入）');
+      const importTsnInput = document.getElementById('tsn-json-file-input');
+      if (importTsnBtn && importTsnInput) {
+        importTsnBtn.addEventListener('click', () => importTsnInput.click());
+        importTsnInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const raw = JSON.parse(ev.target.result);
+              if (!Array.isArray(raw.employees) || !Array.isArray(raw.shifts)) {
+                showToast('檔案格式不符：請選擇 tsn-app 匯出的 .json 備份檔');
+                return;
+              }
+              const empMap = {};
+              state.employees = raw.employees.map(emp => {
+                empMap[emp.id] = emp;
+                return { id: emp.id, name: emp.name, role: emp.role || '機動人員', type: emp.type || 'PT' };
+              });
+
+              const normDateKey = (k) => {
+                if (!k) return '';
+                const parts = String(k).split('_');
+                if (parts.length !== 3) return k;
+                return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+              };
+              const siteNameToId = (loc) => {
+                if (!loc) return 'madou';
+                if (loc.includes('六甲')) return 'liujia';
+                if (loc.includes('茂迪')) return 'motech';
+                if (loc.includes('餐車')) return 'truck';
+                if (loc.includes('台積')) return 'tsmc';
+                return 'madou';
+              };
+              const normStation = (st, empRole) => {
+                const s = st || empRole || '機動';
+                for (const w of WORKSTATIONS) {
+                  if (s.includes(w)) return w;
+                }
+                if (s.includes('櫃檯')) return '櫃台';
+                return '機動';
+              };
+              const calcSegHours = (start, end) => {
+                if (!start || !end || !start.includes(':') || !end.includes(':')) return 0;
+                const [sh, sm] = start.split(':').map(Number);
+                const [eh, em] = end.split(':').map(Number);
+                const diff = (eh * 60 + em) - (sh * 60 + sm);
+                return diff > 0 ? diff / 60 : 0;
+              };
+              const leaveLabelMap = {
+                schedule_off: '排休',
+                off: '公休',
+                annual: '特休',
+                sick: '病假',
+                madou_off: '麻豆店休',
+                liujia_off: '六甲店休'
+              };
+
+              const allKeys = Array.from(new Set(raw.shifts.map(s => normDateKey(s.key)).filter(Boolean))).sort();
+              let targetDate = state.activeScheduleDate;
+              if (!allKeys.includes(targetDate)) {
+                const backupIso = raw.backupDate ? raw.backupDate.slice(0, 10) : '';
+                targetDate = allKeys.includes(backupIso) ? backupIso : (allKeys[allKeys.length - 1] || state.activeScheduleDate);
+              }
+              state.activeScheduleDate = targetDate;
+
+              const dayRecords = raw.shifts.filter(s => normDateKey(s.key) === targetDate);
+              const newTodayShifts = [];
+              const newLeaves = [];
+
+              dayRecords.forEach(rec => {
+                const emp = empMap[rec.empId] || { name: '未知夥伴', role: '機動人員', type: 'PT' };
+                const siteId = siteNameToId(rec.shift1Loc);
+                const siteObj = SITES.find(x => x.id === siteId) || SITES[0];
+                if (rec.leaveType === 'work') {
+                  const segsList = [];
+                  let hrs = 0;
+                  if (rec.shift1Start && rec.shift1End) {
+                    segsList.push(`${rec.shift1Start}–${rec.shift1End}`);
+                    hrs += calcSegHours(rec.shift1Start, rec.shift1End);
+                  }
+                  if (rec.shift2Start && rec.shift2End) {
+                    segsList.push(`${rec.shift2Start}–${rec.shift2End}`);
+                    hrs += calcSegHours(rec.shift2Start, rec.shift2End);
+                  }
+                  if (rec.shift3Start && rec.shift3End) {
+                    segsList.push(`${rec.shift3Start}–${rec.shift3End}`);
+                    hrs += calcSegHours(rec.shift3Start, rec.shift3End);
+                  }
+                  const station = normStation(rec.shift1Station, emp.role);
+                  newTodayShifts.push({
+                    name: `${emp.name}（${emp.type === '月薪' ? (emp.role === '主廚' ? '主廚' : '月薪') : 'PT'}）`,
+                    site: siteId,
+                    siteName: siteObj.short,
+                    station,
+                    preset: emp.type === '月薪' ? '月薪全班' : (segsList.length > 1 ? 'PT兩段班' : 'PT單段班'),
+                    segs: segsList.join(' / ') || '依店內排班',
+                    hours: Number(hrs.toFixed(1)) || 8.0,
+                    punchStatus: '已匯入班表（待打卡）'
+                  });
+                } else {
+                  const leaveSite = rec.leaveType === 'liujia_off' ? 'liujia' : (rec.leaveType === 'madou_off' ? 'madou' : siteId);
+                  newLeaves.push({
+                    date: targetDate,
+                    site: leaveSite,
+                    station: normStation(rec.shift1Station, emp.role),
+                    staff: emp.name,
+                    leaveLabel: leaveLabelMap[rec.leaveType] || '排休'
+                  });
+                }
+              });
+
+              if (newTodayShifts.length > 0) state.todayShifts = newTodayShifts;
+              if (newLeaves.length > 0) state.scheduledLeaves = newLeaves;
+
+              const decCount = raw.shifts.filter(s => String(s.key || '').startsWith('2026_12_')).length;
+              state.tsnImportMeta = {
+                source: file.name,
+                totalShifts: raw.shifts.length,
+                decShifts: decCount,
+                eventsCount: Array.isArray(raw.events) ? raw.events.length : 0
+              };
+
+              try {
+                localStorage.setItem('tsn_portal_schedule_v1', JSON.stringify({
+                  activeScheduleDate: state.activeScheduleDate,
+                  tsnImportMeta: state.tsnImportMeta,
+                  employees: state.employees,
+                  scheduledLeaves: state.scheduledLeaves,
+                  todayShifts: state.todayShifts
+                }));
+              } catch (_) {}
+
+              renderPhone();
+              showToast(`成功匯入「${file.name}」：${state.employees.length} 位夥伴、${raw.shifts.length} 筆班表（已更新 ${targetDate}）`);
+            } catch (err) {
+              showToast('JSON 解析失敗，請確認檔案未損毀');
+            }
+          };
+          reader.readAsText(file, 'utf-8');
         });
       }
 
       const pushRemindBtn = document.getElementById('btn-push-remind');
       if (pushRemindBtn) {
         pushRemindBtn.addEventListener('click', () => {
-          showToast('已透過 LINE 官方帳號發送今日當班上班提醒給 6 位夥伴！');
+          showToast(`已透過 LINE 官方帳號發送今日當班上班提醒給 ${state.todayShifts.length} 位夥伴！`);
         });
       }
 
@@ -2646,6 +2820,21 @@
     });
 
     document.getElementById('btn-export-csv').addEventListener('click', exportPermissionCSV);
+
+    // Restore previously imported tsn-app schedule if available in browser
+    try {
+      const savedSched = localStorage.getItem('tsn_portal_schedule_v1');
+      if (savedSched) {
+        const parsed = JSON.parse(savedSched);
+        if (parsed.employees && parsed.todayShifts) {
+          state.activeScheduleDate = parsed.activeScheduleDate || state.activeScheduleDate;
+          state.tsnImportMeta = parsed.tsnImportMeta || state.tsnImportMeta;
+          state.employees = parsed.employees;
+          state.scheduledLeaves = parsed.scheduledLeaves || state.scheduledLeaves;
+          state.todayShifts = parsed.todayShifts;
+        }
+      }
+    } catch (_) {}
 
     // Boot
     renderAllPrototype();
