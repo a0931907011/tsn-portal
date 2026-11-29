@@ -688,28 +688,40 @@
         truck: { revenue: 7250, customers: 22, avg: 330, syncTime: '今日 20:00（肚肚 POS）' },
         tsmc: { revenue: 6700, customers: 18, avg: 372, syncTime: '今日 19:45（肚肚 POS）' }
       },
+      tables: [
+        { id: 'T1',  name: '1桌', seats: 4, shape: 'square', status: 'free', note: '' },
+        { id: 'T2',  name: '2桌', seats: 4, shape: 'square', status: 'occupied', note: '現場用餐' },
+        { id: 'T3',  name: '3桌', seats: 4, shape: 'square', status: 'free', note: '' },
+        { id: 'T5',  name: '5桌', seats: 4, shape: 'square', status: 'free', note: '' },
+        { id: 'T6',  name: '6桌', seats: 4, shape: 'square', status: 'reserved', note: '18:00 訂位 4位' },
+        { id: 'T8',  name: '8桌', seats: 8, shape: 'round',  status: 'free', note: '' },
+        { id: 'T9',  name: '9桌', seats: 10, shape: 'round', status: 'reserved', note: '18:30 聚餐 9位' },
+        { id: 'T10', name: '10桌', seats: 10, shape: 'round', status: 'free', note: '' },
+        { id: 'T11', name: '11桌', seats: 6, shape: 'round',  status: 'free', note: '' },
+        { id: 'T12', name: '12桌', seats: 4, shape: 'round',  status: 'free', note: '' }
+      ],
       dudooSummary: {
         storeName: '泰膳娘泰式料理',
         storeCode: '888',
         reportDate: '2026-11-29',
         period: '2026-11-01 ~ 2026-11-30',
-        sourceFile: '付款方式總表20261129.csv',
-        totalAmount: 724214,
-        totalOrders: 733,
-        avgTicket: 988,
+        sourceFile: '肚肚後台業績概況 (11/29)',
+        totalAmount: 750718,
+        totalOrders: 758,
+        customers: 1315,
+        avgTicket: 996,
+        avgPerPerson: 570,
         payments: [
-          { name: '現金', amount: 378936 },
-          { name: 'LinePay (立牌)', amount: 161069 },
-          { name: '信用卡', amount: 91562 },
-          { name: 'foodpanda(線上)', amount: 31503 },
-          { name: 'UberEats(線上)', amount: 21014 },
-          { name: '肚肚線上金流(線上)', amount: 20560 },
+          { name: '現金', amount: 398208 },
+          { name: 'LinePay (立牌)', amount: 162695 },
+          { name: '信用卡', amount: 96304 },
+          { name: '線上暨平台', amount: 73941 },
           { name: '台灣PAY (立牌)', amount: 19570 }
         ],
         channels: [
-          { name: '內用', amount: 422058, count: 233 },
-          { name: '外送', amount: 127155, count: 161 },
-          { name: '外帶', amount: 118206, count: 240 },
+          { name: '內用', amount: 444124, count: 245 },
+          { name: '外送', amount: 128019, count: 166 },
+          { name: '外帶', amount: 121780, count: 248 },
           { name: '自取', amount: 56795, count: 99 }
         ]
       },
@@ -1261,6 +1273,7 @@
         if (state.hrSubTab === 'punch') {
           return `
             ${tabBar}
+            ${tableCardHtml}
             <div class="bg-gradient-to-br from-[#12372a] to-[#1e5441] text-white rounded-2xl p-4 space-y-3 shadow-sm">
               <div class="flex items-center justify-between">
                 <div>
@@ -1543,6 +1556,35 @@
         `;
 
         if (state.finSubTab === 'orders') {
+          const tableStatusMeta = {
+            free: { label: '空桌', cls: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+            reserved: { label: '已訂位', cls: 'bg-amber-50 border-amber-300 text-amber-900' },
+            occupied: { label: '用餐中', cls: 'bg-rose-50 border-rose-200 text-rose-900' }
+          };
+          const freeCount = state.tables.filter(t => t.status === 'free').length;
+          const tableCardHtml = `
+            <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[#12372a] flex items-center gap-1.5">
+                  <i data-lucide="layout-grid" class="w-4 h-4 text-teal-700"></i>
+                  <span>麻豆內用桌位即時控場（共 10 桌／62 席）</span>
+                </span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">空桌 ${freeCount} 桌</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">
+                ${state.tables.map((t, ti) => {
+                  const meta = tableStatusMeta[t.status] || tableStatusMeta.free;
+                  return `
+                    <button type="button" data-table-idx="${ti}" class="btn-toggle-table p-1.5 rounded-xl border text-center transition hover:opacity-85 ${meta.cls}">
+                      <div class="text-[11px] font-bold">${t.name}</div>
+                      <div class="text-[9px] opacity-80">${t.seats}人・${meta.label}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="text-[10px] text-stone-400">點桌位可切換「空桌 → 已訂位 → 用餐中」（全體 L1 夥伴即時同步）</div>
+            </div>
+          `;
           const dayOrders = getOrdersForDate(state.orderDateFilter);
           const totalQty = dayOrders.reduce((acc, o) => acc + o.qty, 0);
           const totalAmt = dayOrders.reduce((acc, o) => acc + o.amount, 0);
@@ -1682,6 +1724,16 @@
                     </div>
                   `).join('')}
                 </div>
+              </div>
+
+              <div class="p-2.5 rounded-xl bg-purple-50 border border-purple-200 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold text-purple-950">⚡ 肚肚後台一鍵同步書籤（免 API 月費）</span>
+                  <button id="btn-copy-dudoo-bookmarklet" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 shrink-0">複製同步書籤碼</button>
+                </div>
+                <p class="text-[10px] text-purple-800 leading-relaxed">
+                  在電腦開著肚肚「業績概況」或「線上訂單」時點一下此書籤，免下載 CSV 直接把最新業績／訂單寫進雲端讓全體 L1 夥伴看到！
+                </p>
               </div>
             </div>
 
@@ -2730,6 +2782,9 @@
                 channels
               };
               try { localStorage.setItem('tsn_portal_dudoo_v1', JSON.stringify(state.dudooSummary)); } catch (_) {}
+              if (window.tsnDb) {
+                window.tsnDb.collection('tsn_dudoo').doc('latest').set(state.dudooSummary).catch(() => {});
+              }
               renderPhone();
               showToast(`已匯入肚肚報表「${file.name}」：$${totalAmount.toLocaleString()}（${totalOrders} 筆）`);
             } catch (err) {
@@ -3344,8 +3399,86 @@
             if (idx >= 0) state.employees[idx] = { ...state.employees[idx], ...doc.data() };
           });
         }, () => {});
+
+        db.collection('tsn_dudoo').doc('latest').onSnapshot((doc) => {
+          if (doc.exists && doc.data()) {
+            state.dudooSummary = { ...state.dudooSummary, ...doc.data() };
+            if (state.dudooSummary.totalAmount) {
+              state.posStats.all.revenue = state.dudooSummary.totalAmount;
+              state.posStats.all.customers = state.dudooSummary.customers || state.dudooSummary.totalOrders || state.posStats.all.customers;
+              state.posStats.all.syncTime = `雲端同步 (${state.dudooSummary.reportDate || '今日'})`;
+            }
+            renderPhone();
+          }
+        }, () => {});
+
+        db.collection('tsn_tables').doc('madou').onSnapshot((doc) => {
+          if (doc.exists && Array.isArray(doc.data().tables)) {
+            state.tables = doc.data().tables;
+            renderPhone();
+          }
+        }, () => {});
       } catch (_) {}
     }
+
+    document.addEventListener('click', (e) => {
+      const tblBtn = e.target && e.target.closest && e.target.closest('.btn-toggle-table');
+      if (tblBtn) {
+        const ti = parseInt(tblBtn.dataset.tableIdx, 10);
+        const t = state.tables[ti];
+        if (!t) return;
+        const order = ['free', 'reserved', 'occupied'];
+        t.status = order[(order.indexOf(t.status) + 1) % order.length];
+        if (window.tsnDb) {
+          window.tsnDb.collection('tsn_tables').doc('madou').set({ tables: state.tables }).catch(() => {});
+        }
+        showToast(`${t.name} 已切換為「${t.status === 'free' ? '空桌' : (t.status === 'reserved' ? '已訂位' : '用餐中')}」`);
+        renderPhone();
+        return;
+      }
+
+      if (e.target && e.target.id === 'btn-copy-dudoo-bookmarklet') {
+        const bmCode = "javascript:(function(){var show=function(m){var el=document.createElement('div');el.textContent=m;el.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#12372a;color:#fff;padding:12px 18px;border-radius:12px;font-weight:bold;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:14px;';document.body.appendChild(el);setTimeout(function(){el.remove();},4000);};var txt=document.body.innerText||'';var mRev=txt.match(/營業額[\\s\\S]{0,30}?([\\d,]{4,})/);var mOrd=txt.match(/總交易筆數[\\s\\S]{0,20}?([\\d,]+)/);var mCust=txt.match(/來客數[\\s\\S]{0,20}?([\\d,]+)/);var rev=mRev?Number(mRev[1].replace(/,/g,'')):0;var ord=mOrd?Number(mOrd[1].replace(/,/g,'')):0;var cust=mCust?Number(mCust[1].replace(/,/g,'')):ord;if(!rev&&!ord){show('請先切到肚肚後台「業績概況」畫面再點此書籤！');return;}var d=new Date().toISOString().slice(0,10);var payload={fields:{storeName:{stringValue:'泰膳娘泰式料理'},storeCode:{stringValue:'888'},reportDate:{stringValue:d},sourceFile:{stringValue:'肚肚一鍵同步'},totalAmount:{integerValue:String(rev)},totalOrders:{integerValue:String(ord)},customers:{integerValue:String(cust)},avgTicket:{integerValue:String(ord?Math.round(rev/ord):0)}}};fetch('https://firestore.googleapis.com/v1/projects/tsn-portal-37189/databases/(default)/documents/tsn_dudoo/latest',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(function(r){if(!r.ok)throw 0;show('✅ 已成功同步肚肚業績到泰膳娘雲端！營業額 $'+rev.toLocaleString());}).catch(function(){var q=encodeURIComponent(JSON.stringify({totalAmount:rev,totalOrders:ord,customers:cust,reportDate:d,sourceFile:'肚肚一鍵同步'}));window.open('https://a0931907011.github.io/tsn-portal/#dudoo='+q,'_blank');});})();";
+        const showCopyModal = () => {
+          openPhoneModal(`
+            <div class="space-y-2.5">
+              <h3 class="text-sm font-bold text-[#12372a]">複製「肚肚一鍵同步」書籤碼</h3>
+              <p class="text-[11px] text-stone-600">在電腦 Chrome 按 <strong>Ctrl+D</strong> 新增書籤 → 名稱填「同步肚肚」→ 網址欄貼上下方程式碼：</p>
+              <textarea id="bm-code-box" readonly class="w-full h-24 text-[10px] p-2 rounded-xl border border-stone-200 bg-stone-50 font-mono">${bmCode}</textarea>
+              <button id="bm-modal-close" class="w-full py-2 rounded-xl bg-[#12372a] text-white text-xs font-bold">關閉</button>
+            </div>
+          `);
+          document.getElementById('bm-modal-close').addEventListener('click', closePhoneModal);
+          const box = document.getElementById('bm-code-box');
+          if (box) box.select();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(bmCode).then(() => {
+            showToast('已複製同步書籤碼！在 Chrome 新增書籤貼上網址即可');
+          }).catch(showCopyModal);
+        } else {
+          showCopyModal();
+        }
+      }
+    });
+
+    // Check if launched via Dudoo Bookmarklet fallback hash (#dudoo=...)
+    try {
+      if (window.location.hash && window.location.hash.startsWith('#dudoo=')) {
+        const dPayload = JSON.parse(decodeURIComponent(window.location.hash.slice(7)));
+        if (dPayload && dPayload.totalAmount) {
+          state.dudooSummary = {
+            ...state.dudooSummary,
+            ...dPayload,
+            avgTicket: dPayload.totalOrders ? Math.round(dPayload.totalAmount / dPayload.totalOrders) : state.dudooSummary.avgTicket
+          };
+          if (window.tsnDb) {
+            window.tsnDb.collection('tsn_dudoo').doc('latest').set(state.dudooSummary).catch(() => {});
+          }
+          history.replaceState(null, '', window.location.pathname);
+        }
+      }
+    } catch (_) {}
 
     // Boot
     renderAllPrototype();
