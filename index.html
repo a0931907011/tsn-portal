@@ -1369,17 +1369,29 @@
               <div class="space-y-1.5">
                 ${siteLeaves.length === 0
                   ? '<div class="text-center py-3 text-xs text-stone-400">此據點當日無排休紀錄</div>'
-                  : siteLeaves.map(l => `
-                  <div class="flex items-center justify-between p-2 rounded-xl bg-stone-50 text-xs">
-                    <div>
-                      <span class="font-bold text-stone-800">${l.staff}</span>
-                      <span class="text-stone-400 mx-1">•</span>
-                      <span class="text-stone-600">${getSiteName(l.site)}／${l.station}</span>
-                      ${l.leaveLabel ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${l.leaveLabel}</span>` : ''}
+                  : siteLeaves.map((l) => {
+                    const globalIdx = state.scheduledLeaves.indexOf(l);
+                    const canModify = role.level >= 4 || l.empId === activeEmp.id || l.staff === activeEmp.name;
+                    return `
+                  <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-50 border border-stone-100 text-xs">
+                    <div class="min-w-0">
+                      <div>
+                        <span class="font-bold text-stone-800">${l.staff}</span>
+                        <span class="text-stone-400 mx-1">•</span>
+                        <span class="text-stone-600">${getSiteName(l.site)}／${l.station}</span>
+                        ${l.leaveLabel ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${l.leaveLabel}</span>` : ''}
+                      </div>
+                      <div class="text-[11px] font-semibold text-emerald-700 mt-0.5">${l.date}</div>
                     </div>
-                    <span class="text-[11px] font-semibold text-emerald-700">${l.date}</span>
+                    ${canModify ? `
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-leave-idx="${globalIdx}" class="btn-edit-leave px-2 py-1 rounded-lg bg-white border border-stone-200 text-[10px] font-bold text-stone-700 hover:bg-stone-100">修改</button>
+                        <button type="button" data-leave-idx="${globalIdx}" class="btn-del-leave px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700 hover:bg-rose-100">刪除</button>
+                      </div>
+                    ` : ''}
                   </div>
-                `).join('')}
+                `;
+                  }).join('')}
               </div>
             </div>
           `;
@@ -3137,6 +3149,94 @@
     }
 
     document.addEventListener('click', (e) => {
+      const delBtn = e.target && e.target.closest && e.target.closest('.btn-del-leave');
+      if (delBtn) {
+        const idx = parseInt(delBtn.dataset.leaveIdx, 10);
+        const item = state.scheduledLeaves[idx];
+        if (!item) return;
+        openPhoneModal(`
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold text-rose-900">確認刪除這筆排休？</h3>
+            <p class="text-xs text-stone-600 leading-relaxed">
+              <strong>${item.staff}</strong>・${item.date}・${getSiteName(item.site)}／${item.station}<br/>
+              刪除後會立刻釋出名額與本月自選天數。
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="del-leave-cancel" class="py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-700">取消</button>
+              <button id="del-leave-confirm" class="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700">確認刪除</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('del-leave-cancel').addEventListener('click', closePhoneModal);
+        document.getElementById('del-leave-confirm').addEventListener('click', () => {
+          state.scheduledLeaves.splice(idx, 1);
+          if (window.tsnDb && item.docId) {
+            window.tsnDb.collection('tsn_leaves').doc(item.docId).delete().catch(() => {});
+          }
+          closePhoneModal();
+          showToast(`已刪除 ${item.staff} ${item.date} 排休`);
+          renderPhone();
+        });
+        return;
+      }
+
+      const editBtn = e.target && e.target.closest && e.target.closest('.btn-edit-leave');
+      if (editBtn) {
+        const idx = parseInt(editBtn.dataset.leaveIdx, 10);
+        const item = state.scheduledLeaves[idx];
+        if (!item) return;
+        openPhoneModal(`
+          <form id="edit-leave-form" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-[#12372a]">修改排休（${item.staff}）</h3>
+              <button type="button" id="edit-leave-cancel" class="text-xs text-stone-400">取消</button>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-stone-500 mb-1">排休日期</label>
+              <input id="edit-leave-date" type="date" value="${item.date}" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-stone-500 mb-1">據點</label>
+              <select id="edit-leave-site" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50">
+                ${SITES.map(s => `<option value="${s.id}" ${s.id === item.site ? 'selected' : ''}>${s.name}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-stone-500 mb-1">工作崗位</label>
+              <select id="edit-leave-station" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50">
+                ${WORKSTATIONS.map(w => `<option value="${w}" ${w === item.station ? 'selected' : ''}>${w}</option>`).join('')}
+              </select>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900">儲存修改（同步雲端）</button>
+          </form>
+        `);
+        document.getElementById('edit-leave-cancel').addEventListener('click', closePhoneModal);
+        document.getElementById('edit-leave-form').addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const newDate = document.getElementById('edit-leave-date').value;
+          const newSite = document.getElementById('edit-leave-site').value;
+          const newStation = document.getElementById('edit-leave-station').value;
+          const limit = state.leaveLimits[newStation] || 2;
+          const conflict = state.scheduledLeaves.filter((l, i) => i !== idx && l.date === newDate && l.site === newSite && l.station === newStation);
+          if (conflict.length >= limit) {
+            showToast(`無法修改：${newDate} ${getSiteName(newSite)}・${newStation} 已達 ${limit} 人上限`);
+            return;
+          }
+          item.date = newDate;
+          item.site = newSite;
+          item.station = newStation;
+          if (window.tsnDb && item.docId) {
+            window.tsnDb.collection('tsn_leaves').doc(item.docId).update({
+              date: newDate, site: newSite, station: newStation
+            }).catch(() => {});
+          }
+          closePhoneModal();
+          showToast(`已更新 ${item.staff} 排休為 ${newDate} ${getSiteName(newSite)}・${newStation}`);
+          renderPhone();
+        });
+        return;
+      }
+
       if (e.target && e.target.id === 'btn-open-admin-roster') {
         openPhoneModal(`
           <div class="space-y-3">
@@ -3225,7 +3325,7 @@
         db.collection('tsn_leaves').onSnapshot((snap) => {
           if (!snap.empty) {
             const cloudLeaves = [];
-            snap.forEach(doc => cloudLeaves.push(doc.data()));
+            snap.forEach(doc => cloudLeaves.push({ ...doc.data(), docId: doc.id }));
             cloudLeaves.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
             state.scheduledLeaves = cloudLeaves;
             renderPhone();
