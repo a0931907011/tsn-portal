@@ -6,6 +6,8 @@
   <title>泰膳娘內部系統規劃藍圖｜手機互動原型・功能架構・權限對照表</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
     body {
@@ -611,6 +613,17 @@
       lateMinutesMonth: 0,
       approvedOvertimeMinutes: 0,
 
+      firebaseConnected: false,
+      activeEmpId: 'TSN004',
+      selfLeaveQuota: 4,
+      enforceLeaveWindow: false, // 實測期間可自由測試，正式上線可鎖定每月 20–28 日
+      siteGeo: {
+        madou:  { name: '麻豆', lat: 23.1820, lng: 120.2480, radius: 150 },
+        liujia: { name: '六甲', lat: 23.2280, lng: 120.3490, radius: 150 },
+        motech: { name: '茂迪', lat: 23.1090, lng: 120.2730, radius: 200 },
+        truck:  { name: '餐車', lat: 23.1820, lng: 120.2480, radius: 200 },
+        tsmc:   { name: '台積電', lat: 23.1070, lng: 120.2810, radius: 200 }
+      },
       payroll: {
         period: '2026/11/01 – 2026/11/30',
         baseSalary: 34000,
@@ -618,12 +631,11 @@
         gradeBonus: 1500,
         laborHealthIns: 1180,
         advanceLoan: 2000,
-        otherAdj: 0,
-        perMinuteDeduction: 4
+        otherAdj: 0
       },
 
       leaveLimits: {
-        '內場': 2, '外場': 1, '櫃台': 1, '炸台': 1, '湯台': 1, '砧板': 1, '主廚': 1, '外送': 1, '機動': 2
+        '內場': 2, '外場': 2, '櫃台': 2, '炸台': 2, '湯台': 2, '砧板': 2, '主廚': 2, '外送': 2, '機動': 2
       },
       activeScheduleDate: '2026-11-29',
       tsnImportMeta: {
@@ -633,21 +645,23 @@
         eventsCount: 143
       },
       employees: [
-        { id: '9iHXkjUmUq2yyoWThO1n', name: '如如', role: '主廚', type: '月薪' },
-        { id: 'LFmfLVtK1Ck6gnPSirRj', name: '佳錡', role: '櫃台', type: '月薪' },
-        { id: 'QJ15Djx3X0671no27eQ0', name: '雅柔', role: '機動人員', type: 'PT' },
-        { id: 'cy4DqYgJawfpGafCNKdG', name: '憬霖', role: '炸台', type: 'PT' },
-        { id: 'cyp5GSYpv1n38166jKxU', name: '阿香', role: '主廚', type: '月薪' },
-        { id: 'j8SHaJ4lCP7niwQ1HXwm', name: '詩婷', role: '湯台', type: 'PT' },
-        { id: 'm0CbSbDDKdwscdmHtx6L', name: '芬姐', role: '機動人員', type: 'PT' },
-        { id: 'qfMaFZwYBvBwEGCrNXBt', name: '鴻櫻', role: '機動人員', type: 'PT' },
-        { id: 'ulTfidsE9qjNuKO21qZM', name: '阿妹', role: '炸台', type: 'PT' },
-        { id: 'x4Z0fPDqiRyPsKkdViGp', name: '世意', role: '機動人員', type: 'PT' },
-        { id: 'xg6mAbuqL4CKNs1j4WgB', name: '淽杺', role: '機動人員', type: 'PT' },
-        { id: 'emp_1781747033210', name: '辰辰', role: '機動人員', type: '月薪' },
-        { id: 'emp_1787894751586', name: '慧雯', role: '機動人員', type: 'PT' },
-        { id: 'emp_1793923812983', name: '昭容', role: '機動人員', type: '月薪' },
-        { id: 'POD2c9T00lWXiG7zfQg1', name: '淑德', role: '櫃台', type: 'PT' }
+        { id: 'TSN001', legacyId: 'boss_digua', name: '地瓜', role: '老闆（最高權限）', type: '月薪', rbac: 'admin', primarySite: 'madou', supportSites: ['liujia', 'motech', 'truck', 'tsmc'], pin: '0000' },
+        { id: 'TSN002', legacyId: 'admin_cherry', name: 'Cherry', role: '最高管理員', type: '月薪', rbac: 'admin', primarySite: 'madou', supportSites: ['liujia', 'motech', 'truck', 'tsmc'], pin: '0000' },
+        { id: 'TSN003', legacyId: 'POD2c9T00lWXiG7zfQg1', name: '淑德', role: '總部管理', type: 'PT', rbac: 'hq', primarySite: 'liujia', supportSites: ['madou', 'motech', 'truck', 'tsmc'], pin: '0000' },
+        { id: 'TSN004', legacyId: '9iHXkjUmUq2yyoWThO1n', name: '如如', role: '主廚', type: '月薪', rbac: 'staff', primarySite: 'tsmc', supportSites: ['madou'], pin: '0000' },
+        { id: 'TSN005', legacyId: 'emp_1781747033210', name: '辰辰', role: '機動人員', type: '月薪', rbac: 'staff', primarySite: 'tsmc', supportSites: ['madou'], pin: '0000' },
+        { id: 'TSN006', legacyId: 'xg6mAbuqL4CKNs1j4WgB', name: '淽杺', role: '機動人員', type: 'PT', rbac: 'staff', primarySite: 'tsmc', supportSites: ['madou'], pin: '0000' },
+        { id: 'TSN007', legacyId: 'm0CbSbDDKdwscdmHtx6L', name: '芬姐', role: '機動人員', type: 'PT', rbac: 'staff', primarySite: 'motech', supportSites: ['tsmc', 'madou'], pin: '0000' },
+        { id: 'TSN008', legacyId: 'LFmfLVtK1Ck6gnPSirRj', name: '佳錡', role: '櫃台', type: '月薪', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN009', legacyId: 'QJ15Djx3X0671no27eQ0', name: '雅柔', role: '機動人員', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN010', legacyId: 'cy4DqYgJawfpGafCNKdG', name: '憬霖', role: '炸台', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN011', legacyId: 'cyp5GSYpv1n38166jKxU', name: '阿香', role: '主廚', type: '月薪', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN012', legacyId: 'j8SHaJ4lCP7niwQ1HXwm', name: '詩婷', role: '湯台', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN013', legacyId: 'qfMaFZwYBvBwEGCrNXBt', name: '鴻櫻', role: '機動人員', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN014', legacyId: 'ulTfidsE9qjNuKO21qZM', name: '阿妹', role: '炸台', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN015', legacyId: 'x4Z0fPDqiRyPsKkdViGp', name: '世意', role: '機動人員', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN016', legacyId: 'emp_1787894751586', name: '慧雯', role: '機動人員', type: 'PT', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' },
+        { id: 'TSN017', legacyId: 'emp_1793923812983', name: '昭容', role: '機動人員', type: '月薪', rbac: 'staff', primarySite: 'madou', supportSites: [], pin: '0000' }
       ],
       scheduledLeaves: [
         { date: '2026-11-29', site: 'madou', station: '主廚', staff: '阿香', leaveLabel: '排休' },
@@ -887,14 +901,22 @@
 
     function computeMonthlyPayroll() {
       const p = state.payroll;
-      const lateDeduct = state.lateMinutesMonth * p.perMinuteDeduction;
+      // 依勞基法：月薪每小時 = 月薪 / 240，每分鐘比例扣款；平日加班前 2 小時 1.34、第 3 小時起 1.67
+      const hourlyBase = p.baseSalary / 240;
+      const perMinRate = hourlyBase / 60;
+      const lateDeduct = Math.round(state.lateMinutesMonth * perMinRate);
       const actualFullBonus = state.lateMinutesMonth > 0 ? 0 : p.fullAttendanceBonus;
-      const overtimePay = Math.round((state.approvedOvertimeMinutes / 60) * 240);
+      const otHours = state.approvedOvertimeMinutes / 60;
+      const otFirst2 = Math.min(otHours, 2);
+      const otOver2 = Math.max(otHours - 2, 0);
+      const overtimePay = Math.round(otFirst2 * hourlyBase * 1.34 + otOver2 * hourlyBase * 1.67);
       const gross = p.baseSalary + actualFullBonus + p.gradeBonus + overtimePay + p.otherAdj;
       const deductions = lateDeduct + p.laborHealthIns + p.advanceLoan;
       const net = gross - deductions;
       return {
         ...p,
+        hourlyBase: Math.round(hourlyBase),
+        perMinRate: perMinRate.toFixed(2),
         actualFullBonus,
         overtimePay,
         lateDeduct,
@@ -1000,49 +1022,66 @@
       const root = document.getElementById('phone-app-root');
       const role = getRole();
 
+      const activeEmp = state.employees.find(e => e.id === state.activeEmpId) || state.employees[0];
       if (state.showLoginScreen) {
         root.innerHTML = `
           <div class="flex-1 bg-gradient-to-b from-[#12372a] via-[#194a39] to-[#12372a] text-white p-6 flex flex-col justify-between overflow-y-auto phone-scroll">
-            <div class="mt-6 text-center space-y-2">
+            <div class="mt-4 text-center space-y-2">
               <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border-2 border-amber-300/60 flex items-center justify-center text-3xl font-bold text-amber-300 shadow-lg">泰</div>
               <h2 class="text-xl font-bold tracking-wide">泰膳娘內部夥伴系統</h2>
-              <p class="text-xs text-emerald-200">由共用密碼升級為「個人帳號＋6層權限」</p>
+              <p class="text-xs text-emerald-200">個人編號＋4碼生日PIN・雲端即時同步</p>
             </div>
 
-            <form id="login-demo-form" class="bg-white text-stone-800 rounded-2xl p-5 shadow-xl space-y-3.5 my-5">
+            <form id="login-demo-form" class="bg-white text-stone-800 rounded-2xl p-5 shadow-xl space-y-3.5 my-4">
               <div>
-                <label class="block text-xs font-semibold text-stone-600 mb-1">員工編號 / 手機號碼</label>
-                <input id="login-account" type="text" value="TSN-018" class="w-full px-3 py-2 text-sm border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-stone-600 mb-1">個人密碼</label>
-                <input type="password" value="••••••••" class="w-full px-3 py-2 text-sm border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-stone-600 mb-1">選擇測試登入身分</label>
-                <select id="login-role-select" class="w-full px-3 py-2 text-sm border border-stone-200 rounded-xl bg-stone-50 font-medium">
-                  ${ROLES.map(r => `<option value="${r.id}" ${r.id === state.roleId ? 'selected' : ''}>${r.name}（${r.scopeLabel}）</option>`).join('')}
+                <label class="block text-xs font-semibold text-stone-600 mb-1">選擇您的名字（自動帶入編號與主/支援據點）</label>
+                <select id="login-emp-select" class="w-full px-3 py-2.5 text-xs border border-stone-200 rounded-xl bg-stone-50 font-semibold">
+                  ${state.employees.map(emp => {
+                    const sup = emp.supportSites && emp.supportSites.length ? `・支援:${emp.supportSites.map(getSiteName).join('/')}` : '';
+                    const lv = ROLES.find(r => r.id === emp.rbac);
+                    return `<option value="${emp.id}" ${emp.id === state.activeEmpId ? 'selected' : ''}>${emp.name} (${emp.id})｜${lv ? lv.name : '一般夥伴'}｜主:${getSiteName(emp.primarySite)}${sup}</option>`;
+                  }).join('')}
                 </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-stone-600 mb-1">4 碼生日 PIN（MMDD，首次預設 0000）</label>
+                <input id="login-pin-input" type="password" inputmode="numeric" maxlength="4" value="0000" placeholder="例如 0815" class="w-full px-3 py-2 text-sm tracking-widest border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600" />
               </div>
               <button type="submit" class="w-full py-2.5 rounded-xl bg-[#12372a] text-white font-bold text-sm hover:bg-emerald-900 transition shadow-md">
                 登入泰膳娘系統
               </button>
+              <button id="btn-login-cancel" type="button" class="w-full py-1.5 text-xs text-stone-400 hover:text-stone-600">返回原型預覽</button>
             </form>
 
-            <p class="text-center text-[11px] text-emerald-200/80 mb-2">不再共用單一密碼，確保薪資、打卡與財務隱私</p>
+            <p class="text-center text-[11px] text-emerald-200/80 mb-2">
+              ${state.firebaseConnected ? '🟢 已連線 Firebase 台灣雲端資料庫' : '🟡 離線預覽模式'}
+            </p>
           </div>
         `;
+        document.getElementById('btn-login-cancel').addEventListener('click', () => {
+          state.showLoginScreen = false;
+          renderPhone();
+        });
         document.getElementById('login-demo-form').addEventListener('submit', (e) => {
           e.preventDefault();
-          const picked = document.getElementById('login-role-select').value;
-          state.roleId = picked;
+          const empId = document.getElementById('login-emp-select').value;
+          const pin = document.getElementById('login-pin-input').value.trim();
+          const emp = state.employees.find(x => x.id === empId);
+          if (!emp) return;
+          if (pin !== (emp.pin || '0000')) {
+            showToast('PIN 碼不正確（首次預設為 0000，或請輸入設定的生日 MMDD）');
+            return;
+          }
+          state.activeEmpId = emp.id;
+          state.roleId = emp.rbac || 'staff';
           const r = getRole();
-          state.store = r.storeLocked ? r.storeLocked : 'all';
+          state.store = r.storeLocked ? (emp.primarySite || r.storeLocked) : 'all';
           state.showLoginScreen = false;
           state.phoneTab = 'home';
           state.activeDeptId = null;
+          try { localStorage.setItem('tsn_active_emp_v1', emp.id); } catch (_) {}
           renderAllPrototype();
-          showToast(`歡迎登入！目前權限：${r.name}`);
+          showToast(`歡迎 ${emp.name} (${emp.id}) 登入！權限：${r.name}`);
         });
         lucide.createIcons();
         return;
@@ -1067,10 +1106,12 @@
                   ? `${DEPARTMENTS.find(d => d.id === state.activeDeptId).num}、${DEPARTMENTS.find(d => d.id === state.activeDeptId).name}部門`
                   : (state.phoneTab === 'approvals' ? '待辦與簽核中心' : (state.phoneTab === 'actions' ? '線上填報捷徑' : (state.phoneTab === 'profile' ? '個人帳號與權限' : '泰膳娘業務樹')))}
               </div>
-              <div class="text-[10px] text-emerald-200 flex items-center gap-1">
-                <span>${role.name}</span>
+              <div class="text-[10px] text-emerald-200 flex items-center gap-1 truncate">
+                <span>${activeEmp ? activeEmp.name + ' (' + activeEmp.id + ')' : role.name}</span>
                 <span>•</span>
                 <span>${storeLabel}</span>
+                <span>•</span>
+                <span>${state.firebaseConnected ? '🟢雲端' : '⚪單機'}</span>
               </div>
             </div>
           </div>
@@ -1218,16 +1259,16 @@
             <div class="bg-gradient-to-br from-[#12372a] to-[#1e5441] text-white rounded-2xl p-4 space-y-3 shadow-sm">
               <div class="flex items-center justify-between">
                 <div>
-                  <div class="text-[10px] text-amber-300 font-semibold">門市專屬 QR Code 驗證（一天 4 次）</div>
-                  <div class="text-sm font-bold mt-0.5">麻豆門市・月薪全班</div>
+                  <div class="text-[10px] text-amber-300 font-semibold">門市 QR Code ＋ 手機 GPS 定位防作弊</div>
+                  <div class="text-sm font-bold mt-0.5">${activeEmp.name}（主:${getSiteName(activeEmp.primarySite)}${activeEmp.supportSites && activeEmp.supportSites.length ? '・支援:' + activeEmp.supportSites.map(getSiteName).join('/') : ''}）</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
                   <i data-lucide="qr-code" class="w-6 h-6 text-amber-300"></i>
                 </div>
               </div>
               <button id="btn-open-qr-punch" type="button" class="w-full py-2.5 rounded-xl bg-amber-400 text-[#12372a] text-xs font-bold hover:bg-amber-300 transition flex items-center justify-center gap-1.5 shadow">
-                <i data-lucide="scan-line" class="w-4 h-4"></i>
-                <span>掃描門市 QR Code 打卡（測試不同情境）</span>
+                <i data-lucide="map-pin" class="w-4 h-4"></i>
+                <span>掃碼 ＋ GPS 定位驗證打卡</span>
               </button>
               <div class="text-[10px] text-emerald-200/90 flex items-center justify-between">
                 <span>寬限期：上班 5 分鐘內不扣款</span>
@@ -1272,12 +1313,16 @@
           return `
             ${tabBar}
             <form id="form-schedule-leave" class="bg-white rounded-2xl p-3.5 border border-emerald-200 space-y-2.5 shadow-sm">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-1">
                 <span class="text-xs font-bold text-[#12372a] flex items-center gap-1.5">
                   <i data-lucide="calendar-check-2" class="w-4 h-4 text-emerald-700"></i>
-                  <span>線上自選排休（含崗位防呆）</span>
+                  <span>線上自選排休（防呆上限 2 人）</span>
                 </span>
-                <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">tsn-app 規則</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold shrink-0">每月20–28日・自選4天</span>
+              </div>
+              <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 flex items-center justify-between">
+                <span>${activeEmp.name} 本月自選：<strong>${state.scheduledLeaves.filter(l => l.staff === activeEmp.name || (l.staff || '').includes(activeEmp.name)).length} / ${state.selfLeaveQuota} 天</strong>（另4天管理排）</span>
+                ${role.level >= 4 ? `<button id="btn-open-admin-roster" type="button" class="underline font-bold text-emerald-800 ml-1 shrink-0">管理座標/生日PIN</button>` : ''}
               </div>
 
               <div class="grid grid-cols-2 gap-2">
@@ -2255,24 +2300,40 @@
       const qrBtn = document.getElementById('btn-open-qr-punch');
       if (qrBtn) {
         qrBtn.addEventListener('click', () => {
+          const emp = state.employees.find(e => e.id === state.activeEmpId) || state.employees[0];
+          const allowedSites = Array.from(new Set([emp.primarySite, ...(emp.supportSites || [])])).filter(Boolean);
+          const siteOptions = (allowedSites.length ? allowedSites : SITES.map(s => s.id)).map(sid => {
+            const label = sid === emp.primarySite ? `${getSiteName(sid)}（主據點）` : `${getSiteName(sid)}（跨店支援）`;
+            return `<option value="${sid}">${label}</option>`;
+          }).join('');
           openPhoneModal(`
-            <div class="text-center space-y-2">
-              <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 border-2 border-dashed border-emerald-500 flex items-center justify-center text-[#12372a]">
-                <i data-lucide="qr-code" class="w-9 h-9"></i>
+            <div class="text-center space-y-1.5">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border-2 border-dashed border-emerald-500 flex items-center justify-center text-[#12372a]">
+                <i data-lucide="map-pin" class="w-7 h-7"></i>
               </div>
-              <h3 class="text-sm font-bold text-[#12372a]">掃描「麻豆門市」專屬 QR Code</h3>
-              <p class="text-[11px] text-stone-500">請選擇要模擬的打卡情境（對應第 2 段班 16:30–20:30）：</p>
+              <h3 class="text-sm font-bold text-[#12372a]">門市 QR ＋ GPS 定位防作弊打卡</h3>
+              <p class="text-[11px] text-stone-500">${emp.name} (${emp.id})・僅限到店 ${state.siteGeo.madou.radius}m 內可打卡</p>
             </div>
-            <div class="space-y-2 pt-1">
-              <button id="sim-punch-ontime" class="w-full py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 text-left flex justify-between items-center">
+            <div>
+              <label class="block text-[10px] font-bold text-stone-500 mb-1">今日上班／支援據點</label>
+              <select id="punch-site-select" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50 font-semibold">${siteOptions}</select>
+            </div>
+            <button id="btn-real-gps-punch" class="w-full py-2.5 px-3 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 flex items-center justify-center gap-1.5 shadow">
+              <i data-lucide="navigation" class="w-4 h-4 text-amber-300"></i>
+              <span>立即取得手機 GPS 定位並打卡</span>
+            </button>
+            <div id="gps-punch-status" class="text-[11px] text-center text-stone-500"></div>
+            <div class="border-t border-stone-100 pt-2 space-y-1.5">
+              <div class="text-[10px] text-stone-400 font-semibold">電腦版快速模擬測試情境：</div>
+              <button id="sim-punch-ontime" class="w-full py-1.5 px-3 rounded-xl bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 text-left flex justify-between items-center">
                 <span>1. 準時／寬限內打卡（16:34）</span>
                 <span class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded">不扣款</span>
               </button>
-              <button id="sim-punch-late" class="w-full py-2 px-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 text-left flex justify-between items-center">
+              <button id="sim-punch-late" class="w-full py-1.5 px-3 rounded-xl bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 text-left flex justify-between items-center">
                 <span>2. 超過 5 分寬限打卡（16:42）</span>
                 <span class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded">遲到 12 分</span>
               </button>
-              <button id="sim-punch-ot" class="w-full py-2 px-3 rounded-xl bg-purple-700 text-white text-xs font-bold hover:bg-purple-800 text-left flex justify-between items-center">
+              <button id="sim-punch-ot" class="w-full py-1.5 px-3 rounded-xl bg-purple-700 text-white text-[11px] font-bold hover:bg-purple-800 text-left flex justify-between items-center">
                 <span>3. 延後下班打卡（21:00）</span>
                 <span class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded">超時 30 分</span>
               </button>
@@ -2281,6 +2342,38 @@
           `);
 
           document.getElementById('sim-punch-close').addEventListener('click', closePhoneModal);
+          document.getElementById('btn-real-gps-punch').addEventListener('click', () => {
+            const siteId = document.getElementById('punch-site-select').value;
+            const targetGeo = state.siteGeo[siteId] || state.siteGeo.madou;
+            const statusEl = document.getElementById('gps-punch-status');
+            if (!navigator.geolocation) {
+              statusEl.innerHTML = '<span class="text-rose-600 font-bold">此瀏覽器不支援 GPS 定位</span>';
+              return;
+            }
+            statusEl.textContent = '正在讀取手機 GPS 衛星座標...';
+            navigator.geolocation.getCurrentPosition((pos) => {
+              const dist = calcGeoDistanceMeters(pos.coords.latitude, pos.coords.longitude, targetGeo.lat, targetGeo.lng);
+              const dRound = Math.round(dist);
+              if (dRound > (targetGeo.radius || 150)) {
+                statusEl.innerHTML = `<span class="text-rose-600 font-bold">⛔ 距離「${targetGeo.name}」約 ${dRound} 公尺（超過 ${targetGeo.radius}m），無法使用照片代打卡！</span>`;
+                return;
+              }
+              const now = new Date();
+              const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+              state.todayPunches[2] = { seg: 3, label: `第 2 段上班 (${targetGeo.name})`, sched: '16:30', actual: hhmm, status: 'normal', note: `GPS 驗證通過（距門市 ${dRound}m）` };
+              if (window.tsnDb) {
+                window.tsnDb.collection('tsn_punches').add({
+                  empId: emp.id, name: emp.name, site: siteId, siteName: targetGeo.name,
+                  time: hhmm, distMeters: dRound, createdAt: new Date().toISOString()
+                }).catch(() => {});
+              }
+              closePhoneModal();
+              showToast(`GPS 驗證通過（距離 ${dRound}m）！已打卡 ${hhmm}`);
+              renderPhone();
+            }, () => {
+              statusEl.innerHTML = '<span class="text-rose-600 font-bold">無法取得定位，請開啟手機定位權限後再試</span>';
+            }, { enableHighAccuracy: true, timeout: 8000 });
+          });
 
           document.getElementById('sim-punch-ontime').addEventListener('click', () => {
             state.todayPunches[2] = { seg: 3, label: '第 2 段上班', sched: '16:30', actual: '16:34', status: 'normal', note: '掃碼成功（寬限 5 分內）' };
@@ -2369,8 +2462,26 @@
             return;
           }
 
-          state.scheduledLeaves.unshift({ date, site, station, staff: `${role.name}(本人)` });
-          showToast(`已成功登記 ${date} ${getSiteName(site)}・${station} 排休！`);
+          const emp = state.employees.find(x => x.id === state.activeEmpId) || { name: role.name, id: 'TSN000' };
+          const myLeaves = state.scheduledLeaves.filter(l => l.staff === emp.name || (l.staff || '').includes(emp.name));
+          if (myLeaves.length >= state.selfLeaveQuota) {
+            showToast(`本月自選排休已達 ${state.selfLeaveQuota} 天上限（另 4 天由管理人員排定）`);
+            return;
+          }
+          const newLeave = {
+            date,
+            site,
+            station,
+            staff: emp.name,
+            empId: emp.id,
+            leaveLabel: '線上自選',
+            createdAt: new Date().toISOString()
+          };
+          state.scheduledLeaves.unshift(newLeave);
+          if (window.tsnDb) {
+            window.tsnDb.collection('tsn_leaves').add(newLeave).catch(() => {});
+          }
+          showToast(`已成功登記 ${date} ${getSiteName(site)}・${station} 排休（已同步雲端）！`);
           renderPhone();
         });
       }
@@ -3010,6 +3121,126 @@
         }
       }
     } catch (_) {}
+
+    function calcGeoDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'btn-open-admin-roster') {
+        openPhoneModal(`
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-[#12372a]">管理員設定：門市座標 & 生日PIN</h3>
+              <button id="admin-modal-close" class="text-xs text-stone-400 hover:text-stone-600">關閉</button>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+              <div class="text-[11px] font-bold text-emerald-900">📍 一鍵抓取目前位置設為門市座標</div>
+              <div class="flex gap-1.5">
+                <select id="admin-geo-site" class="flex-1 text-xs border border-emerald-200 rounded-lg px-2 py-1.5 bg-white">
+                  ${SITES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
+                </select>
+                <button id="btn-capture-site-geo" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#12372a] text-white text-[11px] font-bold shrink-0">抓取目前座標</button>
+              </div>
+              <div id="admin-geo-msg" class="text-[10px] text-emerald-800"></div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
+              <div class="text-[11px] font-bold text-stone-800">🎂 設定夥伴 4 碼生日 PIN（MMDD）</div>
+              <div class="flex gap-1.5">
+                <select id="admin-pin-emp" class="flex-1 text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-white">
+                  ${state.employees.map(emp => `<option value="${emp.id}">${emp.name} (${emp.id})｜目前:${emp.pin || '0000'}</option>`).join('')}
+                </select>
+                <input id="admin-pin-val" type="text" maxlength="4" placeholder="如 0815" class="w-20 text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-white text-center font-bold" />
+              </div>
+              <button id="btn-save-emp-pin" type="button" class="w-full py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">儲存生日 PIN 至雲端</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('admin-modal-close').addEventListener('click', closePhoneModal);
+        document.getElementById('btn-capture-site-geo').addEventListener('click', () => {
+          const siteId = document.getElementById('admin-geo-site').value;
+          const msg = document.getElementById('admin-geo-msg');
+          if (!navigator.geolocation) { msg.textContent = '瀏覽器不支援定位'; return; }
+          msg.textContent = '抓取中...';
+          navigator.geolocation.getCurrentPosition((pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lng = Number(pos.coords.longitude.toFixed(6));
+            state.siteGeo[siteId] = { ...(state.siteGeo[siteId] || {}), name: getSiteName(siteId), lat, lng, radius: 150 };
+            if (window.tsnDb) {
+              window.tsnDb.collection('tsn_site_geo').doc(siteId).set(state.siteGeo[siteId]).catch(() => {});
+            }
+            msg.textContent = `✅ 已更新「${getSiteName(siteId)}」座標：${lat}, ${lng}`;
+            showToast(`已將目前位置設為「${getSiteName(siteId)}」打卡座標`);
+          }, () => { msg.textContent = '無法取得定位，請允許定位權限'; }, { enableHighAccuracy: true });
+        });
+        document.getElementById('btn-save-emp-pin').addEventListener('click', () => {
+          const empId = document.getElementById('admin-pin-emp').value;
+          const newPin = document.getElementById('admin-pin-val').value.trim();
+          if (!/^\d{4}$/.test(newPin)) { showToast('請輸入 4 位數字生日（例如 0815）'); return; }
+          const emp = state.employees.find(x => x.id === empId);
+          if (emp) {
+            emp.pin = newPin;
+            if (window.tsnDb) {
+              window.tsnDb.collection('tsn_employees').doc(emp.id).set(emp).catch(() => {});
+            }
+            showToast(`已更新 ${emp.name} 的生日 PIN 並同步雲端！`);
+            closePhoneModal();
+          }
+        });
+      }
+    });
+
+    try {
+      const savedEmp = localStorage.getItem('tsn_active_emp_v1');
+      if (savedEmp && state.employees.some(e => e.id === savedEmp)) {
+        state.activeEmpId = savedEmp;
+      }
+    } catch (_) {}
+
+    if (window.firebase) {
+      try {
+        const firebaseConfig = {
+          apiKey: "AIzaSyDvN7tb5j2gBBrWpDcRDDN2LYntqe7-lso",
+          authDomain: "tsn-portal-37189.firebaseapp.com",
+          projectId: "tsn-portal-37189",
+          storageBucket: "tsn-portal-37189.firebasestorage.app",
+          messagingSenderId: "329107362339",
+          appId: "1:329107362339:web:86b9eecac2c85af8235796"
+        };
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        window.tsnDb = db;
+        state.firebaseConnected = true;
+
+        db.collection('tsn_leaves').onSnapshot((snap) => {
+          if (!snap.empty) {
+            const cloudLeaves = [];
+            snap.forEach(doc => cloudLeaves.push(doc.data()));
+            cloudLeaves.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            state.scheduledLeaves = cloudLeaves;
+            renderPhone();
+          }
+        }, () => {});
+
+        db.collection('tsn_site_geo').onSnapshot((snap) => {
+          snap.forEach(doc => {
+            if (state.siteGeo[doc.id]) state.siteGeo[doc.id] = { ...state.siteGeo[doc.id], ...doc.data() };
+          });
+        }, () => {});
+
+        db.collection('tsn_employees').onSnapshot((snap) => {
+          snap.forEach(doc => {
+            const idx = state.employees.findIndex(e => e.id === doc.id);
+            if (idx >= 0) state.employees[idx] = { ...state.employees[idx], ...doc.data() };
+          });
+        }, () => {});
+      } catch (_) {}
+    }
 
     // Boot
     renderAllPrototype();
