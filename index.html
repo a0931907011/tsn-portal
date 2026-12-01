@@ -615,6 +615,8 @@
 
       firebaseConnected: false,
       activeEmpId: 'TSN004',
+      onboardingSelectedEmpId: 'TSN004',
+      onboardingProfiles: {},
       selfLeaveQuota: 4,
       enforceLeaveWindow: false, // 實測期間可自由測試，正式上線可鎖定每月 20–28 日
       siteGeo: {
@@ -1145,15 +1147,21 @@
         bodyHtml = renderProfileTab(role, storeLabel);
       }
 
-      const navItems = [
-        { id: 'home', label: '業務樹', icon: 'layout-grid' },
-        { id: 'approvals', label: '簽核', icon: 'check-square', badge: pendingCount },
-        { id: 'actions', label: '線上填報', icon: 'file-plus-2' },
-        { id: 'profile', label: '我的', icon: 'user-circle-2' }
-      ];
+      const navItems = role.level === 1
+        ? [
+            { id: 'home', label: '首頁', icon: 'layout-grid' },
+            { id: 'actions', label: '快速填報', icon: 'file-plus-2' },
+            { id: 'profile', label: '我的', icon: 'user-circle-2' }
+          ]
+        : [
+            { id: 'home', label: '業務樹', icon: 'layout-grid' },
+            { id: 'approvals', label: '簽核', icon: 'check-square', badge: pendingCount },
+            { id: 'actions', label: '線上填報', icon: 'file-plus-2' },
+            { id: 'profile', label: '我的', icon: 'user-circle-2' }
+          ];
 
       const footerHtml = `
-        <div class="bg-white border-t border-stone-200 px-2 py-1.5 grid grid-cols-4 shrink-0">
+        <div class="bg-white border-t border-stone-200 px-2 py-1.5 grid ${role.level === 1 ? 'grid-cols-3' : 'grid-cols-4'} shrink-0">
           ${navItems.map(item => {
             const active = state.phoneTab === item.id;
             return `
@@ -1220,15 +1228,15 @@
           </button>
         </div>
 
-        <!-- 7-Department Business Tree Cards -->
+        <!-- Department Cards (L1 streamlined to daily essentials only) -->
         <div class="flex items-center justify-between pt-0.5">
-          <h3 class="text-xs font-bold text-stone-700">7 大部門業務樹（點擊進入第二層）</h3>
-          <span class="text-[10px] text-stone-400">依權限自動顯示</span>
+          <h3 class="text-xs font-bold text-stone-700">${role.level === 1 ? '夥伴常用功能（精簡版）' : '7 大部門業務樹（點擊進入第二層）'}</h3>
+          <span class="text-[10px] text-stone-400">${role.level === 1 ? '僅顯示必要項目' : '依權限自動顯示'}</span>
         </div>
 
         <div class="grid grid-cols-1 gap-2">
-          ${DEPARTMENTS.map(d => {
-            const badge = d.id === 'hr' ? '排班＋打卡計薪' : (d.id === 'finance' ? '訂單總表＋POS零用金' : (d.id === 'exec' && !role.canStrategy ? '公開公告' : '已開放'));
+          ${DEPARTMENTS.filter(d => role.level > 1 || ['hr', 'finance', 'tech'].includes(d.id)).map(d => {
+            const badge = d.id === 'hr' ? (role.level === 1 ? '打卡・排休・建檔' : '排班＋打卡計薪') : (d.id === 'finance' ? (role.level === 1 ? '訂單桌位・今日業績' : '訂單總表＋POS零用金') : (d.id === 'exec' && !role.canStrategy ? '公開公告' : '已開放'));
             return `
               <button data-open-dept="${d.id}" class="dept-card-btn w-full text-left bg-white rounded-2xl p-3 border border-stone-200/90 hover:border-emerald-500 shadow-sm transition flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl ${d.color} text-white flex items-center justify-center shrink-0">
@@ -1308,6 +1316,24 @@
       return { allItems, kitchenRows, genericCombo };
     }
 
+    function compressImageFile(file, maxWidth, quality, cb) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = img.width > maxWidth ? (maxWidth / img.width) : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          cb(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
     function getActiveEmp() {
       return state.employees.find(e => e.id === state.activeEmpId) || state.employees[0];
     }
@@ -1315,14 +1341,23 @@
     function renderDeptDetail(deptId, role) {
       const activeEmp = getActiveEmp();
       if (deptId === 'hr') {
-        const subTabs = [
-          { id: 'punch', label: '掃碼打卡' },
-          { id: 'schedule', label: '排班防呆' },
-          { id: 'attendance', label: '今日出勤' },
-          { id: 'leave', label: '請假薪資' }
-        ];
+        const subTabs = role.level === 1
+          ? [
+              { id: 'punch', label: '掃碼打卡' },
+              { id: 'schedule', label: '自選排休' },
+              { id: 'leave', label: '請假薪資' },
+              { id: 'onboarding', label: '基本建檔' }
+            ]
+          : [
+              { id: 'punch', label: '打卡' },
+              { id: 'schedule', label: '排班' },
+              { id: 'attendance', label: '出勤' },
+              { id: 'leave', label: '薪資' },
+              { id: 'onboarding', label: '建檔' }
+            ];
+        if (role.level === 1 && state.hrSubTab === 'attendance') state.hrSubTab = 'punch';
         const tabBar = `
-          <div class="grid grid-cols-4 gap-1 bg-stone-200/70 p-1 rounded-xl">
+          <div class="grid ${role.level === 1 ? 'grid-cols-4' : 'grid-cols-5'} gap-1 bg-stone-200/70 p-1 rounded-xl">
             ${subTabs.map(t => `
               <button data-hr-tab="${t.id}" class="hr-sub-btn py-1.5 rounded-lg text-[10px] font-bold transition ${state.hrSubTab === t.id ? 'bg-white text-[#12372a] shadow-sm' : 'text-stone-600 hover:text-stone-800'}">${t.label}</button>
             `).join('')}
@@ -1430,8 +1465,10 @@
                   <span class="text-xs font-bold text-stone-800">目前已登記排休名單</span>
                   <div class="text-[10px] text-stone-400 mt-0.5">已同步 ${state.employees.length} 位夥伴・12月已排 ${state.tsnImportMeta.decShifts} 筆</div>
                 </div>
-                <input id="tsn-json-file-input" type="file" accept=".json,application/json" class="hidden" />
-                <button id="btn-import-tsn-json" type="button" class="shrink-0 text-[10px] px-2.5 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 transition shadow-sm">匯入 tsn-app .json</button>
+                ${role.level >= 4 ? `
+                  <input id="tsn-json-file-input" type="file" accept=".json,application/json" class="hidden" />
+                  <button id="btn-import-tsn-json" type="button" class="shrink-0 text-[10px] px-2.5 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 transition shadow-sm">匯入 tsn-app .json</button>
+                ` : ''}
               </div>
               <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-between">
                 <span class="truncate">來源：${state.tsnImportMeta.source}</span>
@@ -1465,6 +1502,116 @@
                   }).join('')}
               </div>
             </div>
+          `;
+        }
+
+        if (state.hrSubTab === 'onboarding') {
+          const isManagerView = role.level >= 4;
+          const targetId = isManagerView ? (state.onboardingSelectedEmpId || activeEmp.id) : activeEmp.id;
+          const targetEmp = state.employees.find(e => e.id === targetId) || activeEmp;
+          const prof = state.onboardingProfiles[targetEmp.id] || {};
+          const completedCount = state.employees.filter(e => state.onboardingProfiles[e.id] && state.onboardingProfiles[e.id].idNumber).length;
+
+          return `
+            ${tabBar}
+            ${isManagerView ? `
+              <div class="bg-white rounded-2xl p-3.5 border border-emerald-200 space-y-2 shadow-sm">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-[#12372a]">👥 全員人事建檔查詢（管理員）</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">已建檔 ${completedCount}/${state.employees.length}</span>
+                </div>
+                <select id="onb-emp-picker" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50 font-bold text-stone-800">
+                  ${state.employees.map(emp => {
+                    const done = state.onboardingProfiles[emp.id] && state.onboardingProfiles[emp.id].idNumber;
+                    return `<option value="${emp.id}" ${emp.id === targetEmp.id ? 'selected' : ''}>${done ? '✅' : '⏳'} ${emp.name} (${emp.id})｜${emp.role}｜${getSiteName(emp.primarySite)}</option>`;
+                  }).join('')}
+                </select>
+              </div>
+            ` : ''}
+
+            <form id="form-onboarding-profile" data-emp-id="${targetEmp.id}" class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-[#12372a]">📝 新進人員必填基本資料建檔</div>
+                  <div class="text-[10px] text-stone-400">${targetEmp.name}（${targetEmp.id}・${targetEmp.type}）${prof.updatedAt ? '｜已存雲端' : '｜尚未完成建檔'}</div>
+                </div>
+                ${prof.idNumber ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold shrink-0">已建檔</span>' : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold shrink-0">必填待填</span>'}
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">出生年月日 *</label>
+                  <input id="onb-birthday" type="date" required value="${prof.birthday || ''}" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">身分證字號 *</label>
+                  <input id="onb-idnum" type="text" required value="${prof.idNumber || ''}" placeholder="如 R223456789" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 uppercase" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">聯絡手機 *</label>
+                  <input id="onb-phone" type="tel" required value="${prof.phone || ''}" placeholder="09XX-XXX-XXX" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">報到日期 *</label>
+                  <input id="onb-hiredate" type="date" required value="${prof.hireDate || '2026-11-30'}" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-bold text-stone-600 mb-0.5">通訊地址 *</label>
+                <input id="onb-address" type="text" required value="${prof.address || ''}" placeholder="台南市麻豆區..." class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5" />
+              </div>
+
+              <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70 space-y-1.5">
+                <div class="text-[10px] font-bold text-amber-900">🚨 緊急聯絡人（必填）</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <input id="onb-emg-name" type="text" required value="${prof.emgName || ''}" placeholder="姓名 *" class="text-xs border border-amber-200 rounded-lg px-2 py-1.5 bg-white" />
+                  <input id="onb-emg-rel" type="text" required value="${prof.emgRel || ''}" placeholder="關係 *" class="text-xs border border-amber-200 rounded-lg px-2 py-1.5 bg-white" />
+                  <input id="onb-emg-phone" type="tel" required value="${prof.emgPhone || ''}" placeholder="電話 *" class="text-xs border border-amber-200 rounded-lg px-2 py-1.5 bg-white" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">薪資匯款銀行代碼 *</label>
+                  <input id="onb-bank-code" type="text" required value="${prof.bankCode || ''}" placeholder="如 700 郵局 / 822" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">匯款帳號 *</label>
+                  <input id="onb-bank-acct" type="text" required value="${prof.bankAcct || ''}" placeholder="純數字帳號" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">制服尺寸 *</label>
+                  <select id="onb-uniform" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50">
+                    ${['S', 'M', 'L', 'XL', '2XL', '3XL'].map(sz => `<option value="${sz}" ${prof.uniform === sz ? 'selected' : ''}>${sz}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-stone-600 mb-0.5">供膳體檢日期</label>
+                  <input id="onb-healthdate" type="date" value="${prof.healthDate || ''}" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-50 border border-stone-200">
+                <div class="text-[10px] text-stone-600">
+                  <strong>供膳體檢表照片</strong><br/>
+                  <span id="onb-health-status">${prof.healthPhoto ? '✅ 已上傳體檢表照片' : '可拍照留存供日後查核'}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input id="onb-health-photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                  <button id="btn-onb-health-photo" type="button" class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold hover:bg-emerald-200">📷 拍照上傳</button>
+                  ${prof.healthPhoto ? `<button type="button" data-view-photo-emp="${targetEmp.id}" class="btn-view-health-photo text-[10px] px-2 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-stone-700">查看</button>` : ''}
+                </div>
+              </div>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 transition shadow-sm">儲存基本資料並同步雲端</button>
+            </form>
           `;
         }
 
@@ -1599,14 +1746,21 @@
       }
 
       if (deptId === 'finance') {
-        const finTabs = [
-          { id: 'orders', label: '訂單總表' },
-          { id: 'pos', label: 'POS零用金' },
-          { id: 'ledger', label: '收支填報' },
-          { id: 'pnl', label: '採購損益' }
-        ];
+        const finTabs = role.level === 1
+          ? [
+              { id: 'orders', label: '訂單桌位' },
+              { id: 'pos', label: '今日業績' },
+              { id: 'ledger', label: '零用金填報' }
+            ]
+          : [
+              { id: 'orders', label: '訂單總表' },
+              { id: 'pos', label: 'POS零用金' },
+              { id: 'ledger', label: '收支填報' },
+              { id: 'pnl', label: '採購損益' }
+            ];
+        if (role.level === 1 && state.finSubTab === 'pnl') state.finSubTab = 'orders';
         const tabBar = `
-          <div class="grid grid-cols-4 gap-1 bg-stone-200/70 p-1 rounded-xl">
+          <div class="grid ${role.level === 1 ? 'grid-cols-3' : 'grid-cols-4'} gap-1 bg-stone-200/70 p-1 rounded-xl">
             ${finTabs.map(t => `
               <button data-fin-tab="${t.id}" class="fin-sub-btn py-1.5 rounded-lg text-[10px] font-bold transition ${state.finSubTab === t.id ? 'bg-white text-teal-900 shadow-sm' : 'text-stone-600 hover:text-stone-800'}">${t.label}</button>
             `).join('')}
@@ -1769,6 +1923,7 @@
                     <span class="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600">${o.orderType}・${o.address}</span>
                     ${o.taxId ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">統編：${o.taxId}</span>` : ''}
                     ${o.specialNote ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">⚠ ${o.specialNote}</span>` : ''}
+                    ${o.photoDataUrl ? `<button type="button" data-ord-photo-idx="${gIdx}" class="btn-view-ord-photo px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold hover:bg-amber-200">📷 查看手寫單照片</button>` : ''}
                   </div>
                 </div>
               `;
@@ -1790,11 +1945,13 @@
                   <i data-lucide="monitor-smartphone" class="w-4 h-4 text-amber-300"></i>
                   <span>肚肚 POS 營運（${getSiteName(state.store)}）</span>
                 </span>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <input id="dudoo-csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
-                  <button id="btn-import-dudoo-csv" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-amber-400 text-teal-950 hover:bg-amber-300 transition font-bold">匯入肚肚 CSV</button>
-                  <button id="btn-sync-dudoo" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 transition font-semibold">模擬同步</button>
-                </div>
+                ${role.level >= 4 ? `
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <input id="dudoo-csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
+                    <button id="btn-import-dudoo-csv" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-amber-400 text-teal-950 hover:bg-amber-300 transition font-bold">匯入肚肚 CSV</button>
+                    <button id="btn-sync-dudoo" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 transition font-semibold">模擬同步</button>
+                  </div>
+                ` : '<span class="text-[10px] text-teal-200">即時雲端</span>'}
               </div>
               <div class="grid grid-cols-3 gap-2 text-center">
                 <div class="bg-white/10 rounded-xl p-2">
@@ -1861,15 +2018,17 @@
                 </div>
               </div>
 
-              <div class="p-2.5 rounded-xl bg-purple-50 border border-purple-200 space-y-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-bold text-purple-950">⚡ 肚肚後台一鍵同步書籤（免 API 月費）</span>
-                  <button id="btn-copy-dudoo-bookmarklet" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 shrink-0">複製同步書籤碼</button>
+              ${role.level >= 4 ? `
+                <div class="p-2.5 rounded-xl bg-purple-50 border border-purple-200 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-purple-950">⚡ 肚肚後台一鍵同步書籤（免 API 月費）</span>
+                    <button id="btn-copy-dudoo-bookmarklet" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 shrink-0">複製同步書籤碼</button>
+                  </div>
+                  <p class="text-[10px] text-purple-800 leading-relaxed">
+                    在電腦開著肚肚「業績概況」或「線上訂單」時點一下此書籤，免下載 CSV 直接把最新業績／訂單寫進雲端讓全體 L1 夥伴看到！
+                  </p>
                 </div>
-                <p class="text-[10px] text-purple-800 leading-relaxed">
-                  在電腦開著肚肚「業績概況」或「線上訂單」時點一下此書籤，免下載 CSV 直接把最新業績／訂單寫進雲端讓全體 L1 夥伴看到！
-                </p>
-              </div>
+              ` : ''}
             </div>
 
             <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5">
@@ -2323,7 +2482,18 @@
             <input id="ord-address" type="text" placeholder="外送地址/桌位" class="text-xs border border-stone-200 rounded-lg px-2 py-1.5" />
             <input id="ord-taxid" type="text" placeholder="統編（選填）" class="text-xs border border-stone-200 rounded-lg px-2 py-1.5" />
           </div>
-          <textarea id="ord-items" rows="2" required placeholder="餐點明細（如：打拋餐盒*5；雙拼A*2；椒麻雞*3）" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5"></textarea>
+          <div class="p-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+            <div class="text-[11px] text-amber-950 font-semibold">
+              📷 電話急忙手寫單？直接拍照留存！
+              <div id="ord-photo-hint" class="text-[10px] font-normal text-amber-800">拍照後餐點明細可選填，自動壓縮同步雲端</div>
+            </div>
+            <input id="ord-photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            <button type="button" id="btn-ord-take-photo" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-500 text-white text-[11px] font-bold hover:bg-amber-600 shadow-sm">拍照上傳</button>
+          </div>
+          <div id="ord-photo-preview-wrap" class="hidden">
+            <img id="ord-photo-preview" src="" alt="手寫單預覽" class="w-full max-h-36 object-contain rounded-xl border border-stone-200 bg-stone-50" />
+          </div>
+          <textarea id="ord-items" rows="2" placeholder="餐點明細（如：打拋餐盒*5；雙拼A*2；已拍照可免填）" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5"></textarea>
           <div class="grid grid-cols-2 gap-2 items-center">
             <div class="text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
               自動合計：<span id="ord-auto-qty-preview">0</span> 份
@@ -2339,6 +2509,23 @@
       `);
 
       document.getElementById('modal-ord-cancel').addEventListener('click', closePhoneModal);
+      let capturedOrderPhoto = '';
+      const photoBtn = document.getElementById('btn-ord-take-photo');
+      const photoInput = document.getElementById('ord-photo-input');
+      if (photoBtn && photoInput) {
+        photoBtn.addEventListener('click', () => photoInput.click());
+        photoInput.addEventListener('change', (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          if (!f) return;
+          compressImageFile(f, 800, 0.65, (dataUrl) => {
+            capturedOrderPhoto = dataUrl;
+            document.getElementById('ord-photo-preview').src = dataUrl;
+            document.getElementById('ord-photo-preview-wrap').classList.remove('hidden');
+            document.getElementById('ord-photo-hint').textContent = '✅ 已拍好手寫單照片！可直接送出';
+          });
+        });
+      }
+
       const itemsInput = document.getElementById('ord-items');
       const qtyPreview = document.getElementById('ord-auto-qty-preview');
       const updateAutoQty = () => {
@@ -2382,8 +2569,9 @@
           taxId: document.getElementById('ord-taxid').value.trim(),
           qty,
           amount: amt,
-          itemsSummary: document.getElementById('ord-items').value.trim(),
+          itemsSummary: document.getElementById('ord-items').value.trim() || (capturedOrderPhoto ? '詳見手寫單照片' : '未填明細'),
           specialNote: document.getElementById('ord-note').value.trim(),
+          photoDataUrl: capturedOrderPhoto || '',
           checked: true,
           createdBy: emp ? emp.name : '',
           createdAt: new Date().toISOString()
@@ -3598,10 +3786,62 @@
             renderPhone();
           }
         }, () => {});
+
+        db.collection('tsn_onboarding').onSnapshot((snap) => {
+          snap.forEach(doc => {
+            state.onboardingProfiles[doc.id] = doc.data();
+          });
+          if (state.activeDeptId === 'hr' && state.hrSubTab === 'onboarding') renderPhone();
+        }, () => {});
       } catch (_) {}
     }
 
     document.addEventListener('click', (e) => {
+      const viewOrdPhoto = e.target && e.target.closest && e.target.closest('.btn-view-ord-photo');
+      if (viewOrdPhoto) {
+        const oi = parseInt(viewOrdPhoto.dataset.ordPhotoIdx, 10);
+        const ord = state.orders[oi];
+        if (ord && ord.photoDataUrl) {
+          openPhoneModal(`
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-[#12372a]">📷 手寫訂單照片（${ord.customer}）</h3>
+                <button id="photo-modal-close" class="text-xs text-stone-400">關閉</button>
+              </div>
+              <img src="${ord.photoDataUrl}" alt="手寫單照片" class="w-full max-h-80 object-contain rounded-xl border border-stone-200 bg-stone-50" />
+              <div class="text-[11px] text-stone-600">${ord.date} ${ord.time}｜${ord.itemsSummary}</div>
+            </div>
+          `);
+          document.getElementById('photo-modal-close').addEventListener('click', closePhoneModal);
+        }
+        return;
+      }
+
+      const viewHealthPhoto = e.target && e.target.closest && e.target.closest('.btn-view-health-photo');
+      if (viewHealthPhoto) {
+        const eid = viewHealthPhoto.dataset.viewPhotoEmp;
+        const prof = state.onboardingProfiles[eid];
+        if (prof && prof.healthPhoto) {
+          openPhoneModal(`
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-[#12372a]">🏥 供膳體檢表照片</h3>
+                <button id="hphoto-modal-close" class="text-xs text-stone-400">關閉</button>
+              </div>
+              <img src="${prof.healthPhoto}" alt="供膳體檢表" class="w-full max-h-80 object-contain rounded-xl border border-stone-200 bg-stone-50" />
+            </div>
+          `);
+          document.getElementById('hphoto-modal-close').addEventListener('click', closePhoneModal);
+        }
+        return;
+      }
+
+      if (e.target && e.target.id === 'btn-onb-health-photo') {
+        const inp = document.getElementById('onb-health-photo-input');
+        if (inp) inp.click();
+        return;
+      }
+
       const qDateBtn = e.target && e.target.closest && e.target.closest('.btn-quick-order-date');
       if (qDateBtn) {
         state.orderDateFilter = qDateBtn.dataset.quickDate;
@@ -3710,6 +3950,70 @@
         }
       }
     } catch (_) {}
+
+    let pendingHealthPhoto = '';
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'onb-emp-picker') {
+        state.onboardingSelectedEmpId = e.target.value;
+        pendingHealthPhoto = '';
+        renderPhone();
+      }
+      if (e.target && e.target.id === 'onb-health-photo-input') {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        compressImageFile(f, 800, 0.65, (dataUrl) => {
+          pendingHealthPhoto = dataUrl;
+          const st = document.getElementById('onb-health-status');
+          if (st) st.textContent = '✅ 已拍好體檢表，請點下方「儲存基本資料」';
+          showToast('已拍好供膳體檢表，點儲存即可同步雲端');
+        });
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target && e.target.id === 'form-onboarding-profile') {
+        e.preventDefault();
+        const empId = e.target.dataset.empId;
+        const existing = state.onboardingProfiles[empId] || {};
+        const birthday = document.getElementById('onb-birthday').value;
+        const profData = {
+          empId,
+          birthday,
+          idNumber: document.getElementById('onb-idnum').value.trim().toUpperCase(),
+          phone: document.getElementById('onb-phone').value.trim(),
+          hireDate: document.getElementById('onb-hiredate').value,
+          address: document.getElementById('onb-address').value.trim(),
+          emgName: document.getElementById('onb-emg-name').value.trim(),
+          emgRel: document.getElementById('onb-emg-rel').value.trim(),
+          emgPhone: document.getElementById('onb-emg-phone').value.trim(),
+          bankCode: document.getElementById('onb-bank-code').value.trim(),
+          bankAcct: document.getElementById('onb-bank-acct').value.trim(),
+          uniform: document.getElementById('onb-uniform').value,
+          healthDate: document.getElementById('onb-healthdate').value,
+          healthPhoto: pendingHealthPhoto || existing.healthPhoto || '',
+          updatedAt: new Date().toISOString()
+        };
+        state.onboardingProfiles[empId] = profData;
+        pendingHealthPhoto = '';
+
+        // Auto-sync 4-digit birthday MMDD PIN to employee record!
+        if (birthday && birthday.length >= 10) {
+          const mmdd = birthday.slice(5, 7) + birthday.slice(8, 10);
+          const emp = state.employees.find(x => x.id === empId);
+          if (emp && /^\d{4}$/.test(mmdd)) {
+            emp.pin = mmdd;
+            if (window.tsnDb) {
+              window.tsnDb.collection('tsn_employees').doc(emp.id).set(emp).catch(() => {});
+            }
+          }
+        }
+        if (window.tsnDb) {
+          window.tsnDb.collection('tsn_onboarding').doc(empId).set(profData).catch(() => {});
+        }
+        showToast('基本資料建檔已儲存至雲端（並自動同步 4 碼生日 PIN）！');
+        renderPhone();
+      }
+    });
 
     // Boot
     renderAllPrototype();
