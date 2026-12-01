@@ -42,8 +42,34 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
-  <!-- Top Workspace Header -->
-  <header class="sticky top-0 z-40 bg-[#12372a] text-white shadow-md">
+  <!-- Full-Screen Login Gate (Always shown first before entering portal) -->
+  <div id="app-login-gate" class="fixed inset-0 z-50 bg-gradient-to-b from-[#12372a] via-[#174636] to-[#0d291f] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-sm space-y-5 my-auto">
+      <div class="text-center text-white space-y-2">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border-2 border-amber-300/60 flex items-center justify-center text-3xl font-bold text-amber-300 shadow-lg">泰</div>
+        <h1 class="text-2xl font-bold tracking-wide">泰膳娘內部夥伴系統</h1>
+        <p class="text-xs text-emerald-200/90">請先選擇您的名字並輸入 4 碼生日 PIN 登入</p>
+      </div>
+      <form id="gate-login-form" class="bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1.5">選擇員工帳號</label>
+          <select id="gate-emp-select" class="w-full px-3 py-2.5 text-sm border border-stone-200 rounded-xl bg-stone-50 font-bold text-stone-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1.5">4 碼生日 PIN（MMDD，首次預設 0000）</label>
+          <input id="gate-pin-input" type="password" inputmode="numeric" maxlength="4" value="" placeholder="請輸入 4 碼（首次請輸 0000）" required class="w-full px-3 py-2.5 text-base tracking-widest text-center font-bold border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div id="gate-error-msg" class="hidden text-xs font-bold text-rose-600 text-center bg-rose-50 py-1.5 px-2 rounded-lg"></div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-[#12372a] text-white font-bold text-sm hover:bg-emerald-900 transition shadow-md">
+          進入泰膳娘內網
+        </button>
+      </form>
+      <p class="text-center text-[11px] text-emerald-200/75">依個人權限自動顯示專屬畫面・資料即時雲端同步</p>
+    </div>
+  </div>
+
+  <!-- Top Workspace Header (Hidden automatically for L1 staff) -->
+  <header id="workspace-top-header" class="sticky top-0 z-40 bg-[#12372a] text-white shadow-md">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center text-amber-300 font-bold text-lg shrink-0">
@@ -78,9 +104,9 @@
 
     <!-- ==================== VIEW 1: MOBILE INTERACTIVE PROTOTYPE ==================== -->
     <section id="view-prototype" class="view-section">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Left Control Panel: Role Switcher & Live Explanation -->
-        <div class="lg:col-span-5 space-y-4">
+      <div id="proto-layout-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Control Panel: Role Switcher & Live Explanation (Hidden for L1) -->
+        <div id="proto-left-panel" class="lg:col-span-5 space-y-4">
           <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-stone-200/80">
             <div class="flex items-center justify-between gap-2 mb-3">
               <h2 class="text-sm font-bold text-[#12372a] flex items-center gap-2">
@@ -617,6 +643,17 @@
       activeEmpId: 'TSN004',
       onboardingSelectedEmpId: 'TSN004',
       onboardingProfiles: {},
+      rosterMonth: '2026-12',
+      rosterMode: 'month', // 'month' | 'week'
+      hoursReportMode: 'today', // 'today' | 'month'
+      monthlyRoster: {
+        '2026-12': {
+          'TSN004': { 1: '全', 2: '全', 3: '全', 4: '休', 5: '全', 6: '全', 7: '全' },
+          'TSN008': { 1: '全', 2: '休', 3: '全', 4: '全', 5: '全', 6: '全', 7: '休' },
+          'TSN009': { 1: '早', 2: '全', 3: '晚', 4: '全', 5: '休', 6: '全', 7: '全' },
+          'TSN012': { 1: '全', 2: '全', 3: '休', 4: '早', 5: '全', 6: '全', 7: '晚' }
+        }
+      },
       selfLeaveQuota: 4,
       enforceLeaveWindow: false, // 實測期間可自由測試，正式上線可鎖定每月 20–28 日
       siteGeo: {
@@ -1129,10 +1166,15 @@
               </div>
             </div>
           </div>
-          <button id="phone-notif-btn" class="relative p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition" aria-label="前往簽核">
-            <i data-lucide="bell" class="w-4 h-4"></i>
-            ${pendingCount > 0 ? `<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-[#12372a] text-[10px] font-bold flex items-center justify-center">${pendingCount}</span>` : ''}
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-gate-logout" type="button" class="text-[10px] px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-emerald-100 font-bold transition">登出</button>
+            ${role.level > 1 ? `
+              <button id="phone-notif-btn" class="relative p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition" aria-label="前往簽核">
+                <i data-lucide="bell" class="w-4 h-4"></i>
+                ${pendingCount > 0 ? `<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-[#12372a] text-[10px] font-bold flex items-center justify-center">${pendingCount}</span>` : ''}
+              </button>
+            ` : ''}
+          </div>
         </div>
       `;
 
@@ -1459,6 +1501,84 @@
               <button type="submit" class="w-full py-2 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 transition">送出排休申請（自動檢查上限）</button>
             </form>
 
+            <!-- Monthly / Weekly Roster Matrix (Sticky Employee Column + Daily Headcount) -->
+            ${(() => {
+              const [ry, rm] = state.rosterMonth.split('-').map(Number);
+              const daysInMonth = new Date(ry, rm, 0).getDate();
+              const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+              const daysList = state.rosterMode === 'week'
+                ? Array.from({ length: Math.min(7, daysInMonth) }, (_, i) => i + 1)
+                : Array.from({ length: daysInMonth }, (_, i) => i + 1);
+              const monthData = state.monthlyRoster[state.rosterMonth] || {};
+              const rosterEmps = role.level >= 4 ? state.employees.filter(e => e.rbac !== 'admin' || e.id === activeEmp.id) : [activeEmp];
+              const shiftStyle = {
+                '全': 'bg-emerald-100 text-emerald-900 font-bold',
+                '早': 'bg-sky-100 text-sky-900 font-bold',
+                '晚': 'bg-indigo-100 text-indigo-900 font-bold',
+                '休': 'bg-rose-100 text-rose-700 font-bold'
+              };
+              return `
+                <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5 shadow-sm">
+                  <div class="flex items-center justify-between gap-1.5">
+                    <div class="inline-flex rounded-xl bg-stone-100 p-0.5 border border-stone-200">
+                      <button type="button" data-roster-mode="week" class="btn-roster-mode px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${state.rosterMode === 'week' ? 'bg-[#12372a] text-white' : 'text-stone-600'}">週檢視</button>
+                      <button type="button" data-roster-mode="month" class="btn-roster-mode px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${state.rosterMode === 'month' ? 'bg-[#12372a] text-white' : 'text-stone-600'}">月檢視</button>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <button type="button" id="btn-roster-prev" class="px-2 py-1 rounded-lg border border-stone-200 text-[10px] font-bold text-stone-700 hover:bg-stone-50">上個月</button>
+                      <span class="text-[11px] font-bold text-[#12372a] px-1">${state.rosterMonth}</span>
+                      <button type="button" id="btn-roster-next" class="px-2 py-1 rounded-lg border border-stone-200 text-[10px] font-bold text-stone-700 hover:bg-stone-50">下個月</button>
+                    </div>
+                  </div>
+                  <div class="text-[10px] text-stone-500">左右滑動看整個月；員工欄固定在左邊。${role.level >= 4 ? '點擊格子可切換「全(8h)／早(4h)／晚(4h)／休」即時存雲端。' : '顯示您的本月排班表。'}</div>
+                  <div class="overflow-x-auto border border-stone-200 rounded-xl">
+                    <table class="text-[10px] border-collapse min-w-max w-full">
+                      <thead>
+                        <tr class="bg-stone-100 text-stone-600 border-b border-stone-200">
+                          <th class="sticky left-0 z-10 bg-stone-100 px-2.5 py-1.5 text-left font-bold border-r border-stone-200 min-w-[58px]">員工</th>
+                          ${daysList.map(d => {
+                            const wd = weekdays[new Date(ry, rm - 1, d).getDay()];
+                            const isWknd = wd === '週日' || wd === '週六';
+                            return `<th class="px-1.5 py-1 text-center font-bold min-w-[34px] ${isWknd ? 'text-rose-600 bg-rose-50/50' : ''}"><div>${d}</div><div class="text-[8px] font-normal">${wd}</div></th>`;
+                          }).join('')}
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-stone-100">
+                        ${rosterEmps.map(emp => {
+                          const empRow = monthData[emp.id] || {};
+                          return `
+                            <tr>
+                              <td class="sticky left-0 z-10 bg-white px-2.5 py-1.5 font-bold text-stone-800 border-r border-stone-200 whitespace-nowrap">${emp.name}</td>
+                              ${daysList.map(d => {
+                                const code = empRow[d] || '';
+                                const cls = shiftStyle[code] || 'text-stone-300 hover:bg-stone-50';
+                                return `<td class="p-0.5 text-center border-r border-stone-100/70">
+                                  <button type="button" data-rc-emp="${emp.id}" data-rc-day="${d}" class="btn-roster-cell w-7 h-6 rounded-md text-[10px] transition ${cls}" ${role.level < 4 ? 'disabled' : ''}>${code || '+'}</button>
+                                </td>`;
+                              }).join('')}
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                      <tfoot>
+                        <tr class="bg-emerald-50/80 border-t border-emerald-200 font-bold text-[#12372a]">
+                          <td class="sticky left-0 z-10 bg-emerald-50 px-2.5 py-1.5 border-r border-emerald-200">人數</td>
+                          ${daysList.map(d => {
+                            let cnt = 0;
+                            rosterEmps.forEach(emp => {
+                              const c = (monthData[emp.id] || {})[d];
+                              if (c && c !== '休') cnt++;
+                            });
+                            return `<td class="px-1.5 py-1.5 text-center">${cnt}</td>`;
+                          }).join('')}
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              `;
+            })()}
+
             <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <div>
@@ -1631,8 +1751,64 @@
           }
           const visibleShifts = state.todayShifts.filter(s => state.store === 'all' || s.site === state.store);
           const totalHours = visibleShifts.reduce((acc, s) => acc + s.hours, 0);
+          const [hy, hm] = state.rosterMonth.split('-').map(Number);
+          const hDays = new Date(hy, hm, 0).getDate();
+          const hMonthData = state.monthlyRoster[state.rosterMonth] || {};
+          const codeHours = { '全': 8, '早': 4, '晚': 4, '休': 0 };
+          const reportEmps = state.employees.filter(e => e.rbac !== 'admin');
+
+          const hoursReportCard = `
+            <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-2.5 shadow-sm">
+              <div class="bg-[#12372a] text-amber-300 rounded-xl px-3 py-2 font-bold text-xs flex items-center justify-between">
+                <span>⏱ 時數報表（雲端同步）</span>
+                <span class="text-[10px] text-emerald-200 font-normal">${state.rosterMonth}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-hmode="today" class="btn-hours-mode py-2 px-2 rounded-xl text-[11px] font-bold border transition ${state.hoursReportMode === 'today' ? 'bg-emerald-50 border-emerald-500 text-[#12372a]' : 'bg-stone-50 border-stone-200 text-stone-600'}">本日時數</button>
+                <button type="button" data-hmode="month" class="btn-hours-mode py-2 px-2 rounded-xl text-[11px] font-bold border transition ${state.hoursReportMode === 'month' ? 'bg-emerald-50 border-emerald-500 text-[#12372a]' : 'bg-stone-50 border-stone-200 text-stone-600'}">本月時數（員工×日矩陣）</button>
+                <button type="button" id="btn-export-hours-csv" class="py-2 px-2 rounded-xl text-[11px] font-bold bg-sky-50 border border-sky-200 text-sky-900 hover:bg-sky-100 transition">📥 月度 CSV 匯出</button>
+                <button type="button" id="btn-export-full-backup" class="py-2 px-2 rounded-xl text-[11px] font-bold bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 transition">💾 整檔備份（JSON）</button>
+              </div>
+              <div>
+                <input id="full-backup-restore-input" type="file" accept=".json,application/json" class="hidden" />
+                <button type="button" id="btn-restore-full-backup" class="w-full py-1.5 rounded-xl text-[11px] font-bold bg-stone-100 border border-stone-200 text-stone-700 hover:bg-stone-200 transition">🔄 還原整檔備份</button>
+              </div>
+
+              ${state.hoursReportMode === 'month' ? `
+                <div class="overflow-x-auto border border-stone-200 rounded-xl">
+                  <table class="text-[10px] border-collapse min-w-max w-full">
+                    <thead>
+                      <tr class="bg-stone-100 text-stone-600 border-b border-stone-200">
+                        <th class="sticky left-0 z-10 bg-stone-100 px-2 py-1.5 text-left font-bold border-r border-stone-200">員工</th>
+                        ${Array.from({ length: hDays }, (_, i) => `<th class="px-1.5 py-1 text-center min-w-[26px]">${i + 1}</th>`).join('')}
+                        <th class="px-2 py-1.5 text-right font-bold bg-emerald-50 text-[#12372a] border-l border-emerald-200">合計</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-stone-100">
+                      ${reportEmps.map(emp => {
+                        const row = hMonthData[emp.id] || {};
+                        let sumH = 0;
+                        const cells = Array.from({ length: hDays }, (_, i) => {
+                          const h = codeHours[row[i + 1]] || 0;
+                          sumH += h;
+                          return `<td class="px-1 py-1 text-center ${h > 0 ? 'font-bold text-emerald-800' : 'text-stone-300'}">${h > 0 ? h : '-'}</td>`;
+                        }).join('');
+                        return `<tr>
+                          <td class="sticky left-0 z-10 bg-white px-2 py-1 font-bold text-stone-800 border-r border-stone-200 whitespace-nowrap">${emp.name}</td>
+                          ${cells}
+                          <td class="px-2 py-1 text-right font-bold text-[#12372a] bg-emerald-50/50 border-l border-emerald-100">${sumH}h</td>
+                        </tr>`;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ''}
+            </div>
+          `;
+
           return `
             ${tabBar}
+            ${hoursReportCard}
             <div class="grid grid-cols-2 gap-2">
               <div class="bg-[#12372a] text-white rounded-2xl p-3">
                 <div class="text-[10px] text-emerald-200">今日上班人數（${getSiteName(state.store)}）</div>
@@ -4014,6 +4190,223 @@
         renderPhone();
       }
     });
+
+    function applyRoleChromeVisibility() {
+      const role = getRole();
+      const topHeader = document.getElementById('workspace-top-header');
+      const leftPanel = document.getElementById('proto-left-panel');
+      const rightCol = document.getElementById('proto-right-col');
+      const layoutGrid = document.getElementById('proto-layout-grid');
+      if (role.level === 1) {
+        if (topHeader) topHeader.classList.add('hidden');
+        if (leftPanel) leftPanel.classList.add('hidden');
+        if (rightCol) { rightCol.classList.remove('lg:col-span-7'); rightCol.classList.add('lg:col-span-12'); }
+      } else {
+        if (topHeader) topHeader.classList.remove('hidden');
+        if (leftPanel) leftPanel.classList.remove('hidden');
+        if (rightCol) { rightCol.classList.remove('lg:col-span-12'); rightCol.classList.add('lg:col-span-7'); }
+      }
+    }
+
+    function populateGateSelect() {
+      const sel = document.getElementById('gate-emp-select');
+      if (!sel) return;
+      sel.innerHTML = state.employees.map(emp => {
+        const lv = ROLES.find(r => r.id === emp.rbac);
+        return `<option value="${emp.id}" ${emp.id === state.activeEmpId ? 'selected' : ''}>${emp.name} (${emp.id})｜${lv ? lv.name : '一般夥伴'}</option>`;
+      }).join('');
+    }
+
+    function showLoginGate() {
+      populateGateSelect();
+      const gate = document.getElementById('app-login-gate');
+      const pinInp = document.getElementById('gate-pin-input');
+      const errEl = document.getElementById('gate-error-msg');
+      if (pinInp) pinInp.value = '';
+      if (errEl) errEl.classList.add('hidden');
+      if (gate) gate.classList.remove('hidden');
+    }
+
+    function completeGateLogin(emp) {
+      state.activeEmpId = emp.id;
+      state.roleId = emp.rbac || 'staff';
+      const r = getRole();
+      state.store = r.storeLocked ? (emp.primarySite || r.storeLocked) : 'all';
+      state.phoneTab = 'home';
+      state.activeDeptId = null;
+      state.showLoginScreen = false;
+      try { sessionStorage.setItem('tsn_logged_in_emp', emp.id); } catch (_) {}
+      const gate = document.getElementById('app-login-gate');
+      if (gate) gate.classList.add('hidden');
+      applyRoleChromeVisibility();
+      renderAllPrototype();
+      showToast(`歡迎 ${emp.name} (${emp.id}) 登入！`);
+    }
+
+    const gateForm = document.getElementById('gate-login-form');
+    if (gateForm) {
+      gateForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const empId = document.getElementById('gate-emp-select').value;
+        const pin = document.getElementById('gate-pin-input').value.trim();
+        const errEl = document.getElementById('gate-error-msg');
+        const emp = state.employees.find(x => x.id === empId);
+        if (!emp) return;
+        if (pin !== (emp.pin || '0000')) {
+          if (errEl) {
+            errEl.textContent = 'PIN 碼不正確（首次登入預設為 0000，或請輸入 4 碼生日 MMDD）';
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+        completeGateLogin(emp);
+      });
+    }
+
+    // Roster Matrix, Hours Report, CSV Export & Full Backup/Restore handlers
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'btn-gate-logout') {
+        try { sessionStorage.removeItem('tsn_logged_in_emp'); } catch (_) {}
+        showLoginGate();
+        return;
+      }
+
+      const rmBtn = e.target && e.target.closest && e.target.closest('.btn-roster-mode');
+      if (rmBtn) {
+        state.rosterMode = rmBtn.dataset.rosterMode;
+        renderPhone();
+        return;
+      }
+
+      if (e.target && (e.target.id === 'btn-roster-prev' || e.target.id === 'btn-roster-next')) {
+        const [y, m] = state.rosterMonth.split('-').map(Number);
+        const dt = new Date(y, m - 1 + (e.target.id === 'btn-roster-next' ? 1 : -1), 1);
+        state.rosterMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        renderPhone();
+        return;
+      }
+
+      const rcBtn = e.target && e.target.closest && e.target.closest('.btn-roster-cell');
+      if (rcBtn && !rcBtn.disabled) {
+        const empId = rcBtn.dataset.rcEmp;
+        const day = rcBtn.dataset.rcDay;
+        if (!state.monthlyRoster[state.rosterMonth]) state.monthlyRoster[state.rosterMonth] = {};
+        if (!state.monthlyRoster[state.rosterMonth][empId]) state.monthlyRoster[state.rosterMonth][empId] = {};
+        const cur = state.monthlyRoster[state.rosterMonth][empId][day] || '';
+        const seq = ['', '全', '早', '晚', '休'];
+        const next = seq[(seq.indexOf(cur) + 1) % seq.length];
+        if (next) state.monthlyRoster[state.rosterMonth][empId][day] = next;
+        else delete state.monthlyRoster[state.rosterMonth][empId][day];
+        if (window.tsnDb) {
+          window.tsnDb.collection('tsn_monthly_roster').doc(state.rosterMonth).set(state.monthlyRoster[state.rosterMonth]).catch(() => {});
+        }
+        renderPhone();
+        return;
+      }
+
+      const hmBtn = e.target && e.target.closest && e.target.closest('.btn-hours-mode');
+      if (hmBtn) {
+        state.hoursReportMode = hmBtn.dataset.hmode;
+        renderPhone();
+        return;
+      }
+
+      if (e.target && e.target.id === 'btn-export-hours-csv') {
+        const [hy, hm] = state.rosterMonth.split('-').map(Number);
+        const days = new Date(hy, hm, 0).getDate();
+        const mData = state.monthlyRoster[state.rosterMonth] || {};
+        const codeHours = { '全': 8, '早': 4, '晚': 4, '休': 0 };
+        const header = ['員工編號', '姓名', '薪資別', ...Array.from({ length: days }, (_, i) => `${hm}/${i + 1}`), '本月總時數'];
+        const rows = [header.join(',')];
+        state.employees.filter(emp => emp.rbac !== 'admin').forEach(emp => {
+          const r = mData[emp.id] || {};
+          let total = 0;
+          const vals = Array.from({ length: days }, (_, i) => {
+            const h = codeHours[r[i + 1]] || 0;
+            total += h;
+            return h;
+          });
+          rows.push([emp.id, emp.name, emp.type, ...vals, total].join(','));
+        });
+        const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `泰膳娘_月度時數報表_${state.rosterMonth}.csv`;
+        a.click();
+        showToast(`已匯出「泰膳娘_月度時數報表_${state.rosterMonth}.csv」`);
+        return;
+      }
+
+      if (e.target && e.target.id === 'btn-export-full-backup') {
+        const backup = {
+          exportedAt: new Date().toISOString(),
+          employees: state.employees,
+          scheduledLeaves: state.scheduledLeaves,
+          monthlyRoster: state.monthlyRoster,
+          orders: state.orders,
+          cashLedger: state.cashLedger,
+          onboardingProfiles: state.onboardingProfiles
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `泰膳娘內網整檔備份_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        showToast('已下載全系統整檔備份 (.json)');
+        return;
+      }
+
+      if (e.target && e.target.id === 'btn-restore-full-backup') {
+        const inp = document.getElementById('full-backup-restore-input');
+        if (inp) inp.click();
+        return;
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'full-backup-restore-input') {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const bk = JSON.parse(ev.target.result);
+            if (Array.isArray(bk.employees)) state.employees = bk.employees;
+            if (Array.isArray(bk.scheduledLeaves)) state.scheduledLeaves = bk.scheduledLeaves;
+            if (bk.monthlyRoster) state.monthlyRoster = bk.monthlyRoster;
+            if (Array.isArray(bk.orders)) state.orders = bk.orders;
+            if (Array.isArray(bk.cashLedger)) state.cashLedger = bk.cashLedger;
+            if (bk.onboardingProfiles) state.onboardingProfiles = bk.onboardingProfiles;
+            renderPhone();
+            showToast(`已成功還原整檔備份「${f.name}」！`);
+          } catch (_) {
+            showToast('備份檔格式錯誤，無法還原');
+          }
+        };
+        reader.readAsText(f, 'utf-8');
+      }
+    });
+
+    if (window.tsnDb) {
+      window.tsnDb.collection('tsn_monthly_roster').onSnapshot((snap) => {
+        snap.forEach(doc => { state.monthlyRoster[doc.id] = doc.data(); });
+        if (state.activeDeptId === 'hr') renderPhone();
+      }, () => {});
+    }
+
+    // Check sessionStorage on load: if not logged in, enforce full-screen Login Gate
+    populateGateSelect();
+    try {
+      const loggedEmpId = sessionStorage.getItem('tsn_logged_in_emp');
+      const found = loggedEmpId && state.employees.find(e => e.id === loggedEmpId);
+      if (found) {
+        completeGateLogin(found);
+      } else {
+        showLoginGate();
+      }
+    } catch (_) {
+      showLoginGate();
+    }
 
     // Boot
     renderAllPrototype();
