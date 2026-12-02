@@ -158,7 +158,7 @@
         </div>
 
         <!-- Right: Mobile Phone Frame -->
-        <div class="lg:col-span-7 flex justify-center">
+        <div id="proto-right-col" class="lg:col-span-7 flex justify-center">
           <div class="w-full max-w-[390px] bg-stone-900 rounded-[40px] p-2.5 shadow-2xl border-4 border-stone-800">
             <!-- Phone Screen -->
             <div class="bg-[#f7f8f6] rounded-[32px] overflow-hidden flex flex-col h-[700px] sm:h-[740px] relative">
@@ -1232,15 +1232,35 @@
     function renderHomeTree(role) {
       const donePunches = state.todayPunches.filter(p => p.actual).length;
       const pos = state.posStats[state.store] || state.posStats.madou;
-      const tomorrowOrders = getOrdersForDate('2026-11-27');
-      const tomorrowQty = tomorrowOrders.reduce((acc, o) => acc + o.qty, 0);
+      const tomorrowOrders = getOrdersForDate(state.orderDateFilter);
+      const tomorrowQty = tomorrowOrders.reduce((acc, o) => acc + (Number(o.qty) || 0), 0);
       const advice = getOrderShiftAdvice(tomorrowQty);
+      const delivOrders = tomorrowOrders.filter(o => o.orderType === '外送');
+      const delivPending = delivOrders.filter(o => (o.deliveryStatus || 'preparing') !== 'delivered');
+      const delivBento = delivOrders.reduce((acc, o) => acc + (Number(o.qty) || 0), 0);
+      const hasNudge = delivPending.some(o => (o.nudgeCount || 0) > 0);
 
       return `
+        <!-- Delivery Live Dashboard Shortcut (Full Access L1-L6) -->
+        <button data-open-dept="finance" data-open-sub="delivery" class="dept-card-btn w-full text-left ${hasNudge ? 'bg-rose-600 text-white' : 'bg-[#12372a] text-white'} rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2 transition hover:opacity-95">
+          <div class="min-w-0">
+            <div class="text-[10px] font-semibold ${hasNudge ? 'text-rose-100' : 'text-amber-300'} flex items-center gap-1">
+              <span>🚚 外送即時儀表板（${state.orderDateFilter}・全員可見）</span>
+            </div>
+            <div class="text-xs font-bold mt-0.5 truncate">
+              ${hasNudge ? '🔴 老闆跟催中！請立刻查看外送進度' : (delivPending.length > 0 ? `尚有 ${delivPending.length} 單待送達（共 ${delivBento} 份便當）` : `今日 ${delivOrders.length} 筆外送已全數送達`)}
+            </div>
+          </div>
+          <div class="shrink-0 text-right">
+            <div class="text-base font-bold leading-none">${delivBento} 份</div>
+            <div class="text-[10px] opacity-90 mt-0.5">進入看板 →</div>
+          </div>
+        </button>
+
         <!-- Tomorrow Pre-Order Shift Alert Banner (EOD Summary Shortcut) -->
         <button data-open-dept="finance" data-open-sub="orders" class="dept-card-btn w-full text-left ${advice.cls} rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2 transition hover:opacity-95">
           <div class="min-w-0">
-            <div class="text-[10px] font-semibold opacity-90">明日 (11/27) 預訂單總表・下班前必看</div>
+            <div class="text-[10px] font-semibold opacity-90">${state.orderDateFilter} 預訂單總表・內外場備料</div>
             <div class="text-xs font-bold mt-0.5 truncate">${advice.title}</div>
           </div>
           <div class="shrink-0 text-right">
@@ -1924,24 +1944,207 @@
       if (deptId === 'finance') {
         const finTabs = role.level === 1
           ? [
+              { id: 'delivery', label: '外送看板' },
               { id: 'orders', label: '訂單桌位' },
               { id: 'pos', label: '今日業績' },
-              { id: 'ledger', label: '零用金填報' }
+              { id: 'ledger', label: '零用金' }
             ]
           : [
+              { id: 'delivery', label: '外送看板' },
               { id: 'orders', label: '訂單總表' },
-              { id: 'pos', label: 'POS零用金' },
-              { id: 'ledger', label: '收支填報' },
-              { id: 'pnl', label: '採購損益' }
+              { id: 'pos', label: 'POS' },
+              { id: 'ledger', label: '收支' },
+              { id: 'pnl', label: '損益' }
             ];
-        if (role.level === 1 && state.finSubTab === 'pnl') state.finSubTab = 'orders';
+        if (role.level === 1 && state.finSubTab === 'pnl') state.finSubTab = 'delivery';
         const tabBar = `
-          <div class="grid ${role.level === 1 ? 'grid-cols-3' : 'grid-cols-4'} gap-1 bg-stone-200/70 p-1 rounded-xl">
+          <div class="grid ${role.level === 1 ? 'grid-cols-4' : 'grid-cols-5'} gap-1 bg-stone-200/70 p-1 rounded-xl">
             ${finTabs.map(t => `
               <button data-fin-tab="${t.id}" class="fin-sub-btn py-1.5 rounded-lg text-[10px] font-bold transition ${state.finSubTab === t.id ? 'bg-white text-teal-900 shadow-sm' : 'text-stone-600 hover:text-stone-800'}">${t.label}</button>
             `).join('')}
           </div>
         `;
+
+        if (state.finSubTab === 'delivery') {
+          const allDayOrders = getOrdersForDate(state.orderDateFilter);
+          const delivList = allDayOrders.filter(o => o.orderType === '外送');
+          const totalBento = delivList.reduce((s, o) => s + (Number(o.qty) || 0), 0);
+          const prepCnt = delivList.filter(o => (o.deliveryStatus || 'preparing') === 'preparing').length;
+          const outCnt = delivList.filter(o => o.deliveryStatus === 'delivering').length;
+          const doneCnt = delivList.filter(o => o.deliveryStatus === 'delivered').length;
+          const pct = delivList.length ? Math.round((doneCnt / delivList.length) * 100) : 0;
+
+          const dateCounts = {};
+          state.orders.forEach(o => {
+            if (!o.date || o.orderType !== '外送') return;
+            if (state.store !== 'all' && o.site !== state.store) return;
+            dateCounts[o.date] = (dateCounts[o.date] || 0) + 1;
+          });
+          const activeDates = Object.keys(dateCounts).sort().reverse().slice(0, 6);
+
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+          const getTimeAlert = (o) => {
+            if (o.deliveryStatus === 'delivered') return null;
+            if (o.date !== todayIso) return null;
+            const m = String(o.time || '').match(/(\d{1,2}):(\d{2})/);
+            if (!m) return null;
+            const targetMins = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+            const diff = targetMins - nowMins;
+            if (diff < 0) return { level: 'overdue', text: `🔴 已逾時 ${Math.abs(diff)} 分` };
+            if (diff <= 30) return { level: 'soon', text: `🟡 剩 ${diff} 分送達` };
+            return null;
+          };
+
+          const sortedDeliv = [...delivList].sort((a, b) => {
+            const aDone = a.deliveryStatus === 'delivered' ? 1 : 0;
+            const bDone = b.deliveryStatus === 'delivered' ? 1 : 0;
+            if (aDone !== bDone) return aDone - bDone;
+            const aNudge = (a.nudgeCount || 0) > 0 ? 0 : 1;
+            const bNudge = (b.nudgeCount || 0) > 0 ? 0 : 1;
+            if (aNudge !== bNudge) return aNudge - bNudge;
+            return String(a.time || '').localeCompare(String(b.time || ''));
+          });
+
+          const canNudge = role.level >= 4;
+
+          return `
+            ${tabBar}
+            <!-- Date Picker + Quick Dates -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <input id="order-date-select" type="date" value="${state.orderDateFilter}" class="text-xs bg-white border border-stone-300 rounded-xl px-2.5 py-1.5 font-bold text-stone-800 shadow-sm" />
+                <button id="btn-open-new-order" type="button" class="px-3 py-1.5 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 transition flex items-center gap-1 shadow-sm shrink-0">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>新增外送單</span>
+                </button>
+              </div>
+              ${activeDates.length > 0 ? `
+                <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+                  <span class="text-[10px] text-stone-400 shrink-0">外送日期：</span>
+                  ${activeDates.map(d => `
+                    <button type="button" data-quick-date="${d}" class="btn-quick-order-date shrink-0 text-[10px] px-2 py-0.5 rounded-full border font-semibold transition ${d === state.orderDateFilter ? 'bg-[#12372a] text-white border-[#12372a]' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}">${d.slice(5)} (${dateCounts[d]}單)</button>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- Live Delivery KPI Dashboard -->
+            <div class="bg-gradient-to-br from-[#12372a] to-[#1d5440] text-white rounded-2xl p-3.5 shadow-sm space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="truck" class="w-4 h-4 text-amber-300"></i>
+                  <span>外送訂單即時儀表板（全員權限）</span>
+                </span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/15 font-bold">完成率 ${pct}%</span>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5 text-center">
+                <div class="bg-white/10 rounded-xl p-2">
+                  <div class="text-[9px] text-emerald-200">外送總便當</div>
+                  <div class="text-sm font-bold text-amber-300 mt-0.5">${totalBento} 份</div>
+                </div>
+                <div class="bg-white/10 rounded-xl p-2">
+                  <div class="text-[9px] text-emerald-200">備餐中</div>
+                  <div class="text-sm font-bold mt-0.5">${prepCnt} 單</div>
+                </div>
+                <div class="bg-white/10 rounded-xl p-2">
+                  <div class="text-[9px] text-emerald-200">外送出發</div>
+                  <div class="text-sm font-bold text-sky-300 mt-0.5">${outCnt} 單</div>
+                </div>
+                <div class="bg-white/10 rounded-xl p-2">
+                  <div class="text-[9px] text-emerald-200">已送達</div>
+                  <div class="text-sm font-bold text-emerald-300 mt-0.5">${doneCnt} 單</div>
+                </div>
+              </div>
+              <div class="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
+                <div class="h-full bg-amber-400 rounded-full transition-all" style="width:${pct}%"></div>
+              </div>
+            </div>
+
+            <!-- Delivery Cards (3-Stage Progress + Boss Follow-Up) -->
+            <div class="space-y-2.5">
+              ${sortedDeliv.length === 0 ? `
+                <div class="bg-white rounded-2xl p-5 border border-stone-200 text-center text-xs text-stone-400">
+                  此日期（${state.orderDateFilter}）尚無外送訂單
+                </div>
+              ` : sortedDeliv.map(o => {
+                const gIdx = state.orders.indexOf(o);
+                const st = o.deliveryStatus || 'preparing';
+                const alert = getTimeAlert(o);
+                const nudged = st !== 'delivered' && (o.nudgeCount || 0) > 0;
+                const borderCls = nudged
+                  ? 'border-rose-500 ring-2 ring-rose-200'
+                  : (alert && alert.level === 'overdue' ? 'border-rose-400' : (st === 'delivered' ? 'border-emerald-200 bg-emerald-50/30' : 'border-stone-200'));
+
+                return `
+                  <div class="bg-white rounded-2xl p-3.5 border ${borderCls} shadow-sm space-y-2.5">
+                    ${nudged ? `
+                      <div class="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold flex items-center justify-between gap-2">
+                        <span>⚡ ${o.lastNudgeBy || '老闆'} 跟催中（${o.lastNudgeAt || ''}・第 ${o.nudgeCount} 次）${o.lastNudgeNote ? '：' + o.lastNudgeNote : ''}</span>
+                      </div>
+                    ` : ''}
+
+                    <!-- Top: Time, Location, Bento Count -->
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 space-y-0.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="px-2 py-0.5 rounded-lg bg-[#12372a] text-amber-300 text-xs font-bold">⏰ ${o.time}</span>
+                          ${alert ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${alert.level === 'overdue' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}">${alert.text}</span>` : ''}
+                          ${getSourceBadge(o.source)}
+                        </div>
+                        <div class="text-sm font-bold text-stone-900 flex items-center gap-1 pt-0.5">
+                          <span>📍 ${o.address || '未填地點'}</span>
+                        </div>
+                        <div class="text-[11px] text-stone-600">
+                          ${o.customer}${o.phone ? ` ・ <a href="tel:${o.phone.replace(/[^0-9+#*]/g, '')}" class="text-teal-700 underline font-semibold">📞 ${o.phone}</a>` : ''}
+                        </div>
+                      </div>
+                      <div class="shrink-0 text-right bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
+                        <div class="text-base font-bold text-amber-900 leading-none">${o.qty} 份</div>
+                        <div class="text-[9px] text-amber-700 mt-0.5">外送便當</div>
+                      </div>
+                    </div>
+
+                    <div class="text-[11px] text-stone-600 bg-stone-50 rounded-xl px-2.5 py-1.5 border border-stone-100">
+                      ${o.itemsSummary}
+                      ${o.taxId ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">統編：${o.taxId}</span>` : ''}
+                      ${o.specialNote ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">⚠ ${o.specialNote}</span>` : ''}
+                    </div>
+
+                    <!-- 3-Stage Stepper -->
+                    <div class="grid grid-cols-3 gap-1 text-center text-[10px] font-bold">
+                      <div class="py-1 rounded-lg ${st === 'preparing' ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-50 text-emerald-700'}">1. 備餐中</div>
+                      <div class="py-1 rounded-lg ${st === 'delivering' ? 'bg-sky-100 text-sky-900 border border-sky-300' : (st === 'delivered' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-400')}">2. 出發${o.driverName ? `(${o.driverName})` : ''}</div>
+                      <div class="py-1 rounded-lg ${st === 'delivered' ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-400'}">3. 已送達${o.deliveredAt ? ` ${o.deliveredAt}` : ''}</div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                      <div class="flex items-center gap-1.5 flex-1">
+                        ${st === 'preparing' ? `
+                          <button type="button" data-deliv-idx="${gIdx}" class="btn-deliv-depart flex-1 py-2 px-2.5 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 transition shadow-sm">🚚 我要出發外送</button>
+                        ` : (st === 'delivering' ? `
+                          <button type="button" data-deliv-idx="${gIdx}" class="btn-deliv-complete flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition shadow-sm">✅ 回報已送達（可拍照）</button>
+                          <button type="button" data-deliv-idx="${gIdx}" class="btn-deliv-reset px-2 py-2 rounded-xl border border-stone-200 text-[10px] font-bold text-stone-500 hover:bg-stone-50">退回</button>
+                        ` : `
+                          <div class="flex-1 text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
+                            <span>✅ ${o.deliveredBy || o.driverName || '夥伴'} 已於 ${o.deliveredAt || ''} 送達</span>
+                            ${o.deliveryPhoto ? `<button type="button" data-deliv-photo-idx="${gIdx}" class="btn-view-deliv-photo px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">📷 看送達照</button>` : ''}
+                          </div>
+                          ${canNudge ? `<button type="button" data-deliv-idx="${gIdx}" class="btn-deliv-reset px-2 py-1 rounded-lg border border-stone-200 text-[10px] text-stone-500">重設</button>` : ''}
+                        `)}
+                      </div>
+
+                      ${canNudge && st !== 'delivered' ? `
+                        <button type="button" data-deliv-idx="${gIdx}" class="btn-deliv-nudge shrink-0 py-2 px-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition shadow-sm">⚡ 跟催</button>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }
 
         if (state.finSubTab === 'orders') {
           const tableStatusMeta = {
@@ -3973,6 +4176,172 @@
     }
 
     document.addEventListener('click', (e) => {
+      const syncOrderDoc = (ord) => {
+        if (window.tsnDb && ord.docId) {
+          const { docId, ...payload } = ord;
+          window.tsnDb.collection('tsn_orders').doc(docId).set(payload, { merge: true }).catch(() => {});
+        }
+      };
+
+      const departBtn = e.target && e.target.closest && e.target.closest('.btn-deliv-depart');
+      if (departBtn) {
+        const oi = parseInt(departBtn.dataset.delivIdx, 10);
+        const ord = state.orders[oi];
+        if (!ord) return;
+        const emp = getActiveEmp();
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        ord.deliveryStatus = 'delivering';
+        ord.driverName = emp ? emp.name : '外送夥伴';
+        ord.departedAt = hhmm;
+        syncOrderDoc(ord);
+        showToast(`🚚 ${ord.driverName} 已出發外送「${ord.address}」（${hhmm}）`);
+        renderPhone();
+        return;
+      }
+
+      const resetBtn = e.target && e.target.closest && e.target.closest('.btn-deliv-reset');
+      if (resetBtn) {
+        const oi = parseInt(resetBtn.dataset.delivIdx, 10);
+        const ord = state.orders[oi];
+        if (!ord) return;
+        ord.deliveryStatus = 'preparing';
+        ord.departedAt = '';
+        ord.deliveredAt = '';
+        ord.deliveredBy = '';
+        syncOrderDoc(ord);
+        showToast(`已將「${ord.customer}」外送狀態重設為備餐中`);
+        renderPhone();
+        return;
+      }
+
+      const completeBtn = e.target && e.target.closest && e.target.closest('.btn-deliv-complete');
+      if (completeBtn) {
+        const oi = parseInt(completeBtn.dataset.delivIdx, 10);
+        const ord = state.orders[oi];
+        if (!ord) return;
+        let proofPhoto = '';
+        openPhoneModal(`
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-[#12372a]">✅ 確認送達回報</h3>
+              <button id="deliv-done-cancel" class="text-xs text-stone-400">取消</button>
+            </div>
+            <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-0.5">
+              <div class="font-bold text-stone-900">📍 ${ord.address}（${ord.qty} 份）</div>
+              <div class="text-stone-500">${ord.time} ${ord.customer}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+              <div class="text-[11px] text-emerald-900">
+                <strong>📷 送達現場照（選填）</strong>
+                <div id="deliv-photo-hint" class="text-[10px] text-emerald-700">放哨口／警衛室可拍照留證</div>
+              </div>
+              <input id="deliv-proof-input" type="file" accept="image/*" capture="environment" class="hidden" />
+              <button id="btn-deliv-proof-photo" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">拍照</button>
+            </div>
+            <div id="deliv-proof-wrap" class="hidden">
+              <img id="deliv-proof-img" src="" alt="送達照" class="w-full max-h-36 object-contain rounded-xl border border-stone-200" />
+            </div>
+            <button id="btn-deliv-confirm-done" type="button" class="w-full py-2.5 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 shadow">確認已送達並結案</button>
+          </div>
+        `);
+        document.getElementById('deliv-done-cancel').addEventListener('click', closePhoneModal);
+        document.getElementById('btn-deliv-proof-photo').addEventListener('click', () => document.getElementById('deliv-proof-input').click());
+        document.getElementById('deliv-proof-input').addEventListener('change', (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          if (!f) return;
+          compressImageFile(f, 800, 0.65, (url) => {
+            proofPhoto = url;
+            document.getElementById('deliv-proof-img').src = url;
+            document.getElementById('deliv-proof-wrap').classList.remove('hidden');
+            document.getElementById('deliv-photo-hint').textContent = '✅ 已拍好送達照片！';
+          });
+        });
+        document.getElementById('btn-deliv-confirm-done').addEventListener('click', () => {
+          const emp = getActiveEmp();
+          const now = new Date();
+          const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          ord.deliveryStatus = 'delivered';
+          ord.deliveredAt = hhmm;
+          ord.deliveredBy = emp ? emp.name : (ord.driverName || '夥伴');
+          if (proofPhoto) ord.deliveryPhoto = proofPhoto;
+          syncOrderDoc(ord);
+          closePhoneModal();
+          showToast(`✅ 已回報送達「${ord.address}」（${hhmm}）並同步雲端！`);
+          renderPhone();
+        });
+        return;
+      }
+
+      const nudgeBtn = e.target && e.target.closest && e.target.closest('.btn-deliv-nudge');
+      if (nudgeBtn) {
+        const oi = parseInt(nudgeBtn.dataset.delivIdx, 10);
+        const ord = state.orders[oi];
+        if (!ord) return;
+        const emp = getActiveEmp();
+        openPhoneModal(`
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-rose-700">⚡ 老闆／主管外送跟催</h3>
+              <button id="nudge-cancel" class="text-xs text-stone-400">關閉</button>
+            </div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs space-y-0.5">
+              <div class="font-bold text-rose-950">⏰ ${ord.time} 📍 ${ord.address}（${ord.qty} 份）</div>
+              <div class="text-rose-800">目前狀態：${ord.deliveryStatus === 'delivering' ? '外送出發（' + (ord.driverName || '夥伴') + '）' : '備餐中'}</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${['客人詢問進度', '快逾時請加速', '請回報目前位置', '送達後請按回報'].map(txt => `
+                <button type="button" data-nudge-chip="${txt}" class="btn-nudge-chip px-2 py-1 rounded-lg bg-stone-100 hover:bg-rose-100 text-[11px] font-semibold text-stone-700">${txt}</button>
+              `).join('')}
+            </div>
+            <input id="nudge-note-input" type="text" placeholder="輸入跟催備註（可點上方快選）" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2" />
+            <button id="btn-nudge-send" type="button" class="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 shadow">⚡ 發出雲端跟催 ＋ 複製 LINE 催單文字</button>
+          </div>
+        `);
+        document.getElementById('nudge-cancel').addEventListener('click', closePhoneModal);
+        document.querySelectorAll('.btn-nudge-chip').forEach(btn => {
+          btn.addEventListener('click', () => { document.getElementById('nudge-note-input').value = btn.dataset.nudgeChip; });
+        });
+        document.getElementById('btn-nudge-send').addEventListener('click', () => {
+          const note = document.getElementById('nudge-note-input').value.trim() || '請回報外送進度';
+          const now = new Date();
+          const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          ord.nudgeCount = (ord.nudgeCount || 0) + 1;
+          ord.lastNudgeAt = hhmm;
+          ord.lastNudgeBy = emp ? emp.name : '老闆';
+          ord.lastNudgeNote = note;
+          syncOrderDoc(ord);
+          const lineMsg = `⚡【${ord.lastNudgeBy}跟催外送】\n時間：${ord.date} ${ord.time}\n地點：${ord.address}（${ord.customer}）\n數量：${ord.qty} 份\n目前狀態：${ord.deliveryStatus === 'delivering' ? '配送中（' + (ord.driverName || '') + '）' : '備餐中'}\n備註：${note}，送達後請在系統按「已送達」！`;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(lineMsg).catch(() => {});
+          }
+          closePhoneModal();
+          showToast('⚡ 已發出雲端跟催警示並複製 LINE 催單文字！');
+          renderPhone();
+        });
+        return;
+      }
+
+      const viewDelivPhoto = e.target && e.target.closest && e.target.closest('.btn-view-deliv-photo');
+      if (viewDelivPhoto) {
+        const oi = parseInt(viewDelivPhoto.dataset.delivPhotoIdx, 10);
+        const ord = state.orders[oi];
+        if (ord && ord.deliveryPhoto) {
+          openPhoneModal(`
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-[#12372a]">📷 送達現場照（${ord.address}）</h3>
+                <button id="dphoto-modal-close" class="text-xs text-stone-400">關閉</button>
+              </div>
+              <img src="${ord.deliveryPhoto}" alt="送達現場照" class="w-full max-h-80 object-contain rounded-xl border border-stone-200 bg-stone-50" />
+              <div class="text-[11px] text-stone-600">回報人：${ord.deliveredBy || ord.driverName || ''}｜送達時間：${ord.deliveredAt || ''}</div>
+            </div>
+          `);
+          document.getElementById('dphoto-modal-close').addEventListener('click', closePhoneModal);
+        }
+        return;
+      }
+
       const viewOrdPhoto = e.target && e.target.closest && e.target.closest('.btn-view-ord-photo');
       if (viewOrdPhoto) {
         const oi = parseInt(viewOrdPhoto.dataset.ordPhotoIdx, 10);
