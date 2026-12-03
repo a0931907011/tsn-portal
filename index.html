@@ -657,11 +657,11 @@
       selfLeaveQuota: 4,
       enforceLeaveWindow: false, // 實測期間可自由測試，正式上線可鎖定每月 20–28 日
       siteGeo: {
-        madou:  { name: '麻豆', lat: 23.1820, lng: 120.2480, radius: 150 },
-        liujia: { name: '六甲', lat: 23.2280, lng: 120.3490, radius: 150 },
-        motech: { name: '茂迪', lat: 23.1090, lng: 120.2730, radius: 200 },
-        truck:  { name: '餐車', lat: 23.1820, lng: 120.2480, radius: 200 },
-        tsmc:   { name: '台積電', lat: 23.1070, lng: 120.2810, radius: 200 }
+        madou:  { name: '麻豆', lat: 23.1820, lng: 120.2480, radius: 50 },
+        liujia: { name: '六甲', lat: 23.2280, lng: 120.3490, radius: 50 },
+        motech: { name: '茂迪', lat: 23.1090, lng: 120.2730, radius: 50 },
+        truck:  { name: '餐車', lat: 23.1820, lng: 120.2480, radius: 50 },
+        tsmc:   { name: '台積電', lat: 23.1070, lng: 120.2810, radius: 50 }
       },
       payroll: {
         period: '2026/11/01 – 2026/11/30',
@@ -1273,11 +1273,11 @@
         <div class="grid grid-cols-2 gap-2">
           <button data-open-dept="hr" data-open-sub="punch" class="dept-card-btn text-left bg-white rounded-2xl p-3 border border-emerald-200/80 shadow-sm hover:border-emerald-500 transition">
             <div class="text-[10px] text-emerald-700 font-semibold flex items-center justify-between">
-              <span>掃碼打卡 (${donePunches}/4)</span>
+              <span>GPS 一鍵打卡 (${donePunches}/4)</span>
               <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
             </div>
             <div class="text-xs font-bold text-[#12372a] mt-1">第2段 16:30 上班</div>
-            <div class="text-[10px] text-stone-500 mt-0.5">5分鐘寬限・點此打卡</div>
+            <div class="text-[10px] text-stone-500 mt-0.5">免掃碼・50公尺內一鍵打卡</div>
           </button>
 
           <button data-open-dept="finance" data-open-sub="pos" class="dept-card-btn text-left bg-white rounded-2xl p-3 border border-teal-200/80 shadow-sm hover:border-teal-500 transition">
@@ -1405,7 +1405,7 @@
       if (deptId === 'hr') {
         const subTabs = role.level === 1
           ? [
-              { id: 'punch', label: '掃碼打卡' },
+              { id: 'punch', label: 'GPS打卡' },
               { id: 'schedule', label: '自選排休' },
               { id: 'leave', label: '請假薪資' },
               { id: 'onboarding', label: '基本建檔' }
@@ -1432,16 +1432,16 @@
             <div class="bg-gradient-to-br from-[#12372a] to-[#1e5441] text-white rounded-2xl p-4 space-y-3 shadow-sm">
               <div class="flex items-center justify-between">
                 <div>
-                  <div class="text-[10px] text-amber-300 font-semibold">門市 QR Code ＋ 手機 GPS 定位防作弊</div>
+                  <div class="text-[10px] text-amber-300 font-semibold">免掃 QR Code・門市 50 公尺內 GPS 一鍵打卡</div>
                   <div class="text-sm font-bold mt-0.5">${activeEmp.name}（主:${getSiteName(activeEmp.primarySite)}${activeEmp.supportSites && activeEmp.supportSites.length ? '・支援:' + activeEmp.supportSites.map(getSiteName).join('/') : ''}）</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
-                  <i data-lucide="qr-code" class="w-6 h-6 text-amber-300"></i>
+                  <i data-lucide="map-pin" class="w-6 h-6 text-amber-300"></i>
                 </div>
               </div>
-              <button id="btn-open-qr-punch" type="button" class="w-full py-2.5 rounded-xl bg-amber-400 text-[#12372a] text-xs font-bold hover:bg-amber-300 transition flex items-center justify-center gap-1.5 shadow">
-                <i data-lucide="map-pin" class="w-4 h-4"></i>
-                <span>掃碼 ＋ GPS 定位驗證打卡</span>
+              <button id="btn-open-qr-punch" type="button" class="w-full py-3 rounded-xl bg-amber-400 text-[#12372a] text-sm font-bold hover:bg-amber-300 transition flex items-center justify-center gap-1.5 shadow">
+                <i data-lucide="navigation" class="w-4 h-4"></i>
+                <span>📍 GPS 一鍵打卡（自動偵測 50m 內門市）</span>
               </button>
               <div class="text-[10px] text-emerald-200/90 flex items-center justify-between">
                 <span>寬限期：上班 5 分鐘內不扣款</span>
@@ -3091,28 +3091,24 @@
       if (qrBtn) {
         qrBtn.addEventListener('click', () => {
           const emp = state.employees.find(e => e.id === state.activeEmpId) || state.employees[0];
-          const allowedSites = Array.from(new Set([emp.primarySite, ...(emp.supportSites || [])])).filter(Boolean);
-          const siteOptions = (allowedSites.length ? allowedSites : SITES.map(s => s.id)).map(sid => {
-            const label = sid === emp.primarySite ? `${getSiteName(sid)}（主據點）` : `${getSiteName(sid)}（跨店支援）`;
-            return `<option value="${sid}">${label}</option>`;
-          }).join('');
+          const nextIdx = state.todayPunches.findIndex(p => !p.actual);
+          const nextSeg = nextIdx >= 0 ? state.todayPunches[nextIdx] : state.todayPunches[state.todayPunches.length - 1];
           openPhoneModal(`
             <div class="text-center space-y-1.5">
-              <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border-2 border-dashed border-emerald-500 flex items-center justify-center text-[#12372a]">
-                <i data-lucide="map-pin" class="w-7 h-7"></i>
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border-2 border-emerald-500 flex items-center justify-center text-[#12372a]">
+                <i data-lucide="navigation" class="w-7 h-7"></i>
               </div>
-              <h3 class="text-sm font-bold text-[#12372a]">門市 QR ＋ GPS 定位防作弊打卡</h3>
-              <p class="text-[11px] text-stone-500">${emp.name} (${emp.id})・僅限到店 ${state.siteGeo.madou.radius}m 內可打卡</p>
+              <h3 class="text-sm font-bold text-[#12372a]">📍 GPS 一鍵定位打卡（免掃 QR）</h3>
+              <p class="text-[11px] text-stone-500">${emp.name} (${emp.id})・在任一門市 <strong>50 公尺內</strong>即可一鍵打卡</p>
             </div>
-            <div>
-              <label class="block text-[10px] font-bold text-stone-500 mb-1">今日上班／支援據點</label>
-              <select id="punch-site-select" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50 font-semibold">${siteOptions}</select>
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-xs font-bold text-emerald-950">
+              本次打卡時段：${nextSeg.label}（班表 ${nextSeg.sched}）
             </div>
-            <button id="btn-real-gps-punch" class="w-full py-2.5 px-3 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 flex items-center justify-center gap-1.5 shadow">
-              <i data-lucide="navigation" class="w-4 h-4 text-amber-300"></i>
-              <span>立即取得手機 GPS 定位並打卡</span>
+            <button id="btn-real-gps-punch" class="w-full py-3 px-3 rounded-xl bg-[#12372a] text-white text-sm font-bold hover:bg-emerald-900 flex items-center justify-center gap-1.5 shadow">
+              <i data-lucide="map-pin" class="w-4 h-4 text-amber-300"></i>
+              <span>一鍵 GPS 定位打卡</span>
             </button>
-            <div id="gps-punch-status" class="text-[11px] text-center text-stone-500"></div>
+            <div id="gps-punch-status" class="text-[11px] text-center text-stone-500 leading-relaxed"></div>
             <div class="border-t border-stone-100 pt-2 space-y-1.5">
               <div class="text-[10px] text-stone-400 font-semibold">電腦版快速模擬測試情境：</div>
               <button id="sim-punch-ontime" class="w-full py-1.5 px-3 rounded-xl bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 text-left flex justify-between items-center">
@@ -3133,36 +3129,54 @@
 
           document.getElementById('sim-punch-close').addEventListener('click', closePhoneModal);
           document.getElementById('btn-real-gps-punch').addEventListener('click', () => {
-            const siteId = document.getElementById('punch-site-select').value;
-            const targetGeo = state.siteGeo[siteId] || state.siteGeo.madou;
             const statusEl = document.getElementById('gps-punch-status');
             if (!navigator.geolocation) {
               statusEl.innerHTML = '<span class="text-rose-600 font-bold">此瀏覽器不支援 GPS 定位</span>';
               return;
             }
-            statusEl.textContent = '正在讀取手機 GPS 衛星座標...';
+            statusEl.textContent = '📡 正在自動比對 5 個門市距離...';
             navigator.geolocation.getCurrentPosition((pos) => {
-              const dist = calcGeoDistanceMeters(pos.coords.latitude, pos.coords.longitude, targetGeo.lat, targetGeo.lng);
-              const dRound = Math.round(dist);
-              if (dRound > (targetGeo.radius || 150)) {
-                statusEl.innerHTML = `<span class="text-rose-600 font-bold">⛔ 距離「${targetGeo.name}」約 ${dRound} 公尺（超過 ${targetGeo.radius}m），無法使用照片代打卡！</span>`;
+              let nearestId = 'madou';
+              let nearestGeo = state.siteGeo.madou;
+              let minDist = Infinity;
+              Object.entries(state.siteGeo).forEach(([sid, g]) => {
+                const d = calcGeoDistanceMeters(pos.coords.latitude, pos.coords.longitude, g.lat, g.lng);
+                if (d < minDist) {
+                  minDist = d;
+                  nearestId = sid;
+                  nearestGeo = g;
+                }
+              });
+              const dRound = Math.round(minDist);
+              const allowedRadius = nearestGeo.radius || 50;
+              if (dRound > allowedRadius) {
+                statusEl.innerHTML = `<span class="text-rose-600 font-bold">⛔ 距離最近的「${nearestGeo.name}」約 ${dRound} 公尺（超過 ${allowedRadius}m 範圍），請到店附近再打卡！</span>`;
                 return;
               }
               const now = new Date();
               const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-              state.todayPunches[2] = { seg: 3, label: `第 2 段上班 (${targetGeo.name})`, sched: '16:30', actual: hhmm, status: 'normal', note: `GPS 驗證通過（距門市 ${dRound}m）` };
+              const targetIdx = nextIdx >= 0 ? nextIdx : 2;
+              state.todayPunches[targetIdx] = {
+                ...state.todayPunches[targetIdx],
+                label: `${state.todayPunches[targetIdx].label.split(' (')[0]} (${nearestGeo.name})`,
+                actual: hhmm,
+                status: 'normal',
+                note: `GPS 驗證通過（距${nearestGeo.name} ${dRound}m）`
+              };
               if (window.tsnDb) {
                 window.tsnDb.collection('tsn_punches').add({
-                  empId: emp.id, name: emp.name, site: siteId, siteName: targetGeo.name,
-                  time: hhmm, distMeters: dRound, createdAt: new Date().toISOString()
+                  empId: emp.id, name: emp.name, site: nearestId, siteName: nearestGeo.name,
+                  segment: state.todayPunches[targetIdx].label,
+                  time: hhmm, distMeters: dRound, date: now.toISOString().slice(0, 10),
+                  createdAt: now.toISOString()
                 }).catch(() => {});
               }
               closePhoneModal();
-              showToast(`GPS 驗證通過（距離 ${dRound}m）！已打卡 ${hhmm}`);
+              showToast(`✅ GPS 驗證通過（距${nearestGeo.name} ${dRound}m）！已打卡 ${hhmm}`);
               renderPhone();
             }, () => {
-              statusEl.innerHTML = '<span class="text-rose-600 font-bold">無法取得定位，請開啟手機定位權限後再試</span>';
-            }, { enableHighAccuracy: true, timeout: 8000 });
+              statusEl.innerHTML = '<span class="text-rose-600 font-bold">無法取得定位，請確認手機已開啟 GPS 定位權限</span>';
+            }, { enableHighAccuracy: true, timeout: 10000 });
           });
 
           document.getElementById('sim-punch-ontime').addEventListener('click', () => {
@@ -3400,18 +3414,50 @@
                 eventsCount: Array.isArray(raw.events) ? raw.events.length : 0
               };
 
+              // Also populate monthlyRoster by month so all devices see the full month matrix!
+              const importedMonths = {};
+              raw.shifts.forEach(rec => {
+                const iso = normDateKey(rec.key);
+                if (!iso || iso.length < 10) return;
+                const ym = iso.slice(0, 7);
+                const dayNum = parseInt(iso.slice(8, 10), 10);
+                const rawEmp = empMap[rec.empId];
+                if (!rawEmp) return;
+                const matchedPortalEmp = state.employees.find(e => e.legacyId === rec.empId || e.name === rawEmp.name);
+                const eid = matchedPortalEmp ? matchedPortalEmp.id : rec.empId;
+                if (!importedMonths[ym]) importedMonths[ym] = {};
+                if (!importedMonths[ym][eid]) importedMonths[ym][eid] = {};
+                if (rec.leaveType === 'work') {
+                  const has2 = rec.shift2Start && rec.shift2End;
+                  const s1 = rec.shift1Start || '';
+                  importedMonths[ym][eid][dayNum] = has2 ? '全' : (s1 >= '15:00' ? '晚' : '早');
+                } else {
+                  importedMonths[ym][eid][dayNum] = '休';
+                }
+              });
+              Object.entries(importedMonths).forEach(([ym, mObj]) => {
+                state.monthlyRoster[ym] = { ...(state.monthlyRoster[ym] || {}), ...mObj };
+                if (window.tsnDb) {
+                  window.tsnDb.collection('tsn_monthly_roster').doc(ym).set(state.monthlyRoster[ym], { merge: true }).catch(() => {});
+                }
+              });
+
+              const cloudSchedPayload = {
+                activeScheduleDate: state.activeScheduleDate,
+                tsnImportMeta: state.tsnImportMeta,
+                scheduledLeaves: state.scheduledLeaves,
+                todayShifts: state.todayShifts,
+                updatedAt: new Date().toISOString()
+              };
               try {
-                localStorage.setItem('tsn_portal_schedule_v1', JSON.stringify({
-                  activeScheduleDate: state.activeScheduleDate,
-                  tsnImportMeta: state.tsnImportMeta,
-                  employees: state.employees,
-                  scheduledLeaves: state.scheduledLeaves,
-                  todayShifts: state.todayShifts
-                }));
+                localStorage.setItem('tsn_portal_schedule_v1', JSON.stringify(cloudSchedPayload));
               } catch (_) {}
+              if (window.tsnDb) {
+                window.tsnDb.collection('tsn_schedule').doc('latest').set(cloudSchedPayload).catch(() => {});
+              }
 
               renderPhone();
-              showToast(`成功匯入「${file.name}」：${state.employees.length} 位夥伴、${raw.shifts.length} 筆班表（已更新 ${targetDate}）`);
+              showToast(`☁️ 已將「${file.name}」同步至雲端！全體手機與電腦皆可即時查看最新排班`);
             } catch (err) {
               showToast('JSON 解析失敗，請確認檔案未損毀');
             }
@@ -4028,12 +4074,17 @@
             </div>
             <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
               <div class="text-[11px] font-bold text-emerald-900">📍 一鍵抓取目前位置設為門市座標</div>
-              <div class="flex gap-1.5">
-                <select id="admin-geo-site" class="flex-1 text-xs border border-emerald-200 rounded-lg px-2 py-1.5 bg-white">
+              <div class="grid grid-cols-2 gap-1.5">
+                <select id="admin-geo-site" class="text-xs border border-emerald-200 rounded-lg px-2 py-1.5 bg-white">
                   ${SITES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
                 </select>
-                <button id="btn-capture-site-geo" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#12372a] text-white text-[11px] font-bold shrink-0">抓取目前座標</button>
+                <select id="admin-geo-radius" class="text-xs border border-emerald-200 rounded-lg px-2 py-1.5 bg-white font-semibold">
+                  <option value="50" selected>允許半徑 50 公尺</option>
+                  <option value="80">允許半徑 80 公尺（室內微調）</option>
+                  <option value="100">允許半徑 100 公尺</option>
+                </select>
               </div>
+              <button id="btn-capture-site-geo" type="button" class="w-full py-1.5 rounded-lg bg-[#12372a] text-white text-[11px] font-bold">📍 抓取目前位置設為此門市座標（同步雲端）</button>
               <div id="admin-geo-msg" class="text-[10px] text-emerald-800"></div>
             </div>
             <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
@@ -4057,7 +4108,8 @@
           navigator.geolocation.getCurrentPosition((pos) => {
             const lat = Number(pos.coords.latitude.toFixed(6));
             const lng = Number(pos.coords.longitude.toFixed(6));
-            state.siteGeo[siteId] = { ...(state.siteGeo[siteId] || {}), name: getSiteName(siteId), lat, lng, radius: 150 };
+            const rad = parseInt((document.getElementById('admin-geo-radius') || {}).value, 10) || 50;
+            state.siteGeo[siteId] = { ...(state.siteGeo[siteId] || {}), name: getSiteName(siteId), lat, lng, radius: rad };
             if (window.tsnDb) {
               window.tsnDb.collection('tsn_site_geo').doc(siteId).set(state.siteGeo[siteId]).catch(() => {});
             }
@@ -4760,6 +4812,17 @@
       window.tsnDb.collection('tsn_monthly_roster').onSnapshot((snap) => {
         snap.forEach(doc => { state.monthlyRoster[doc.id] = doc.data(); });
         if (state.activeDeptId === 'hr') renderPhone();
+      }, () => {});
+
+      window.tsnDb.collection('tsn_schedule').doc('latest').onSnapshot((doc) => {
+        if (doc.exists && doc.data()) {
+          const d = doc.data();
+          if (d.activeScheduleDate) state.activeScheduleDate = d.activeScheduleDate;
+          if (d.tsnImportMeta) state.tsnImportMeta = d.tsnImportMeta;
+          if (Array.isArray(d.todayShifts) && d.todayShifts.length) state.todayShifts = d.todayShifts;
+          if (Array.isArray(d.scheduledLeaves) && d.scheduledLeaves.length) state.scheduledLeaves = d.scheduledLeaves;
+          if (state.activeDeptId === 'hr') renderPhone();
+        }
       }, () => {});
     }
 
