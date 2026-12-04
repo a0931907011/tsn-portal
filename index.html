@@ -8,6 +8,7 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
     body {
@@ -643,6 +644,8 @@
       activeEmpId: 'TSN004',
       onboardingSelectedEmpId: 'TSN004',
       onboardingProfiles: {},
+      tsnAppLive: { connected: false, shiftsCount: 0, lastSync: '' },
+      tsnAppShifts: [],
       schedFormDate: '2026-12-08',
       schedFormSite: 'madou',
       schedFormStation: '內場',
@@ -1488,7 +1491,10 @@
         }
 
         if (state.hrSubTab === 'schedule') {
-          const siteLeaves = state.scheduledLeaves.filter(l => state.store === 'all' || l.site === state.store);
+          const focusDate = state.schedQueryActive ? state.schedFormDate : '';
+          const siteLeaves = state.scheduledLeaves
+            .filter(l => (state.store === 'all' || l.site === state.store) && (!focusDate || l.date === focusDate))
+            .slice(0, 30);
           return `
             ${tabBar}
             <form id="form-schedule-leave" class="bg-white rounded-2xl p-3.5 border border-emerald-200 space-y-2.5 shadow-sm">
@@ -1535,16 +1541,36 @@
               ${state.schedQueryActive ? (() => {
                 const qDate = state.schedFormDate;
                 const qSite = state.schedFormSite;
+                const qKey = qDate ? qDate.split('-').map((p, idx) => idx === 0 ? p : String(parseInt(p, 10))).join('_') : '';
+                const liveDay = state.tsnAppShifts.filter(s => s.key === qKey);
+                const locMatch = (loc) => {
+                  if (!loc) return 'madou';
+                  if (loc.includes('六甲')) return 'liujia';
+                  if (loc.includes('茂迪')) return 'motech';
+                  if (loc.includes('餐車')) return 'truck';
+                  if (loc.includes('台積')) return 'tsmc';
+                  return 'madou';
+                };
                 const qLeaves = state.scheduledLeaves.filter(l => l.date === qDate && l.site === qSite);
                 const ym = (qDate || '').slice(0, 7);
                 const dNum = parseInt((qDate || '').slice(8, 10), 10);
                 const mData = state.monthlyRoster[ym] || {};
-                const siteEmps = state.employees.filter(e => e.primarySite === qSite || (e.supportSites && e.supportSites.includes(qSite)));
                 const workingList = [];
-                siteEmps.forEach(emp => {
-                  const c = (mData[emp.id] || {})[dNum];
-                  if (c && c !== '休') workingList.push(`${emp.name}(${c})`);
-                });
+                if (liveDay.length > 0) {
+                  liveDay.filter(s => s.leaveType === 'work' && locMatch(s.shift1Loc) === qSite).forEach(s => {
+                    const emp = state.employees.find(e => e.legacyId === s.empId || e.id === s.empId);
+                    const nm = emp ? emp.name : (s.empName || '夥伴');
+                    const st = s.shift1Station ? `・${s.shift1Station}` : '';
+                    const tm = s.shift1Start ? `${s.shift1Start}-${s.shift1End}` : '';
+                    workingList.push(`${nm}(${tm}${st})`);
+                  });
+                } else {
+                  const siteEmps = state.employees.filter(e => e.primarySite === qSite || (e.supportSites && e.supportSites.includes(qSite)));
+                  siteEmps.forEach(emp => {
+                    const c = (mData[emp.id] || {})[dNum];
+                    if (c && c !== '休') workingList.push(`${emp.name}(${c})`);
+                  });
+                }
                 const stLeft = WORKSTATIONS.slice(0, 6).map(w => {
                   const used = qLeaves.filter(l => l.station === w).length;
                   const lim = state.leaveLimits[w] || 2;
@@ -1558,7 +1584,7 @@
                       <button type="button" id="btn-close-sched-query" class="text-[10px] text-sky-700 underline">收合</button>
                     </div>
                     <div class="text-stone-700">
-                      <strong>已排休（${qLeaves.length}人）：</strong>${qLeaves.length ? qLeaves.map(l => `${l.staff}(${l.station})`).join('、') : '目前無人排休'}
+                      <strong>已排休（${qLeaves.length}人）：</strong>${qLeaves.length ? qLeaves.map(l => `${l.staff}(${l.station}${l.leaveLabel ? '・' + l.leaveLabel : ''})`).join('、') : '目前無人排休'}
                     </div>
                     <div class="text-stone-700">
                       <strong>當日排班（${workingList.length}人）：</strong>${workingList.length ? workingList.join('、') : '尚未排定或請點下方月班表查看'}
@@ -1682,9 +1708,9 @@
                   <button id="btn-import-tsn-json" type="button" class="shrink-0 text-[10px] px-2.5 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 transition shadow-sm">匯入 tsn-app .json</button>
                 ` : ''}
               </div>
-              <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-between">
-                <span class="truncate">來源：${state.tsnImportMeta.source}</span>
-                <span class="font-bold shrink-0 ml-2">${state.activeScheduleDate}</span>
+              <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-between gap-2">
+                <span class="truncate">${state.tsnAppLive.connected ? `🟢 已即時連線 tsn-app 雲端（共 ${state.tsnAppLive.shiftsCount} 筆班表）` : `來源：${state.tsnImportMeta.source}`}</span>
+                <span class="font-bold shrink-0">${state.tsnAppLive.lastSync || state.activeScheduleDate}</span>
               </div>
               <div class="space-y-1.5">
                 ${siteLeaves.length === 0
@@ -4992,6 +5018,169 @@
           if (state.activeDeptId === 'hr') renderPhone();
         }
       }, () => {});
+    }
+
+    // Direct Real-Time Sync with Legacy tsn-app Firebase (planning-with-ai-b050b)
+    if (window.firebase && firebase.auth) {
+      try {
+        const legacyConfig = {
+          apiKey: "AIzaSyBY_L6oa0czZvDhvt55XSDGu9Ieu1OIhic",
+          authDomain: "planning-with-ai-b050b.firebaseapp.com",
+          projectId: "planning-with-ai-b050b",
+          storageBucket: "planning-with-ai-b050b.firebasestorage.app",
+          messagingSenderId: "45992279690",
+          appId: "1:45992279690:web:5b2881d834bb1c2b52b773"
+        };
+        const legacyApp = firebase.apps.find(a => a.name === 'tsnAppLegacy') || firebase.initializeApp(legacyConfig, 'tsnAppLegacy');
+        const legacyAuth = legacyApp.auth();
+        const legacyDb = legacyApp.firestore();
+        const LEGACY_APP_ID = 'tsn-v150-local-master';
+        const LEGACY_BASE = '0931907011';
+
+        const normDateKeyLive = (k) => {
+          if (!k) return '';
+          const parts = String(k).split('_');
+          if (parts.length !== 3) return k;
+          return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+        };
+        const locToSiteIdLive = (loc) => {
+          if (!loc) return 'madou';
+          if (loc.includes('六甲')) return 'liujia';
+          if (loc.includes('茂迪')) return 'motech';
+          if (loc.includes('餐車')) return 'truck';
+          if (loc.includes('台積')) return 'tsmc';
+          return 'madou';
+        };
+        const normStationLive = (st, empRole) => {
+          const s = st || empRole || '機動';
+          for (const w of WORKSTATIONS) { if (s.includes(w)) return w; }
+          if (s.includes('櫃檯')) return '櫃台';
+          return '機動';
+        };
+        const calcSegHrsLive = (a, b) => {
+          if (!a || !b || !a.includes(':') || !b.includes(':')) return 0;
+          const [sh, sm] = a.split(':').map(Number);
+          const [eh, em] = b.split(':').map(Number);
+          const d = (eh * 60 + em) - (sh * 60 + sm);
+          return d > 0 ? d / 60 : 0;
+        };
+        const leaveMapLive = {
+          schedule_off: '排休', off: '公休', annual: '特休', sick: '病假',
+          madou_off: '麻豆店休', liujia_off: '六甲店休'
+        };
+
+        const applyLegacyShiftsToState = (rawShifts) => {
+          state.tsnAppShifts = rawShifts;
+          state.tsnAppLive.connected = true;
+          state.tsnAppLive.shiftsCount = rawShifts.length;
+          const now = new Date();
+          state.tsnAppLive.lastSync = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} 同步`;
+
+          // Rebuild monthlyRoster from live tsn-app shifts
+          const monthsMap = {};
+          rawShifts.forEach(rec => {
+            const iso = normDateKeyLive(rec.key);
+            if (!iso || iso.length < 10) return;
+            const ym = iso.slice(0, 7);
+            const dayNum = parseInt(iso.slice(8, 10), 10);
+            const matchedEmp = state.employees.find(e => e.legacyId === rec.empId || e.id === rec.empId);
+            const eid = matchedEmp ? matchedEmp.id : rec.empId;
+            if (!monthsMap[ym]) monthsMap[ym] = {};
+            if (!monthsMap[ym][eid]) monthsMap[ym][eid] = {};
+            if (rec.leaveType === 'work') {
+              const has2 = rec.shift2Start && rec.shift2End;
+              const s1 = rec.shift1Start || '';
+              monthsMap[ym][eid][dayNum] = has2 ? '全' : (s1 >= '15:00' ? '晚' : '早');
+            } else {
+              monthsMap[ym][eid][dayNum] = '休';
+            }
+          });
+          Object.entries(monthsMap).forEach(([ym, mObj]) => {
+            state.monthlyRoster[ym] = { ...(state.monthlyRoster[ym] || {}), ...mObj };
+          });
+
+          // Build todayShifts for today's date (or latest available date)
+          const todayIso = now.toISOString().slice(0, 10);
+          const todayRecs = rawShifts.filter(s => normDateKeyLive(s.key) === todayIso);
+          if (todayRecs.length > 0) {
+            const liveToday = [];
+            todayRecs.filter(r => r.leaveType === 'work').forEach(rec => {
+              const emp = state.employees.find(e => e.legacyId === rec.empId || e.id === rec.empId) || { name: '夥伴', role: '機動', type: 'PT' };
+              const sid = locToSiteIdLive(rec.shift1Loc);
+              const sObj = SITES.find(x => x.id === sid) || SITES[0];
+              const segs = [];
+              let hrs = 0;
+              if (rec.shift1Start && rec.shift1End) { segs.push(`${rec.shift1Start}–${rec.shift1End}`); hrs += calcSegHrsLive(rec.shift1Start, rec.shift1End); }
+              if (rec.shift2Start && rec.shift2End) { segs.push(`${rec.shift2Start}–${rec.shift2End}`); hrs += calcSegHrsLive(rec.shift2Start, rec.shift2End); }
+              if (rec.shift3Start && rec.shift3End) { segs.push(`${rec.shift3Start}–${rec.shift3End}`); hrs += calcSegHrsLive(rec.shift3Start, rec.shift3End); }
+              liveToday.push({
+                name: `${emp.name}（${emp.type === '月薪' ? (emp.role === '主廚' ? '主廚' : '月薪') : 'PT'}）`,
+                site: sid, siteName: sObj.short,
+                station: normStationLive(rec.shift1Station, emp.role),
+                preset: emp.type === '月薪' ? '月薪全班' : (segs.length > 1 ? 'PT兩段班' : 'PT單段班'),
+                segs: segs.join(' / ') || '依店內排班',
+                hours: Number(hrs.toFixed(1)) || 8.0,
+                punchStatus: '已連線 tsn-app'
+              });
+            });
+            if (liveToday.length > 0) state.todayShifts = liveToday;
+          }
+
+          // Merge leaves for active/queried dates so 查詢當日排休 shows tsn-app leaves too
+          const portalOnlyLeaves = state.scheduledLeaves.filter(l => !l.fromLegacy);
+          const legacyLeaves = rawShifts
+            .filter(r => r.leaveType && r.leaveType !== 'work')
+            .map(rec => {
+              const iso = normDateKeyLive(rec.key);
+              const emp = state.employees.find(e => e.legacyId === rec.empId || e.id === rec.empId) || { name: '夥伴', role: '機動', id: rec.empId };
+              const lSite = rec.leaveType === 'liujia_off' ? 'liujia' : (rec.leaveType === 'madou_off' ? 'madou' : locToSiteIdLive(rec.shift1Loc));
+              return {
+                date: iso,
+                site: lSite,
+                station: normStationLive(rec.shift1Station, emp.role),
+                staff: emp.name,
+                empId: emp.id,
+                leaveLabel: leaveMapLive[rec.leaveType] || '排休',
+                fromLegacy: true
+              };
+            });
+          state.scheduledLeaves = [...portalOnlyLeaves, ...legacyLeaves];
+          state.tsnImportMeta.decShifts = rawShifts.filter(s => String(s.key || '').startsWith('2026_12_')).length;
+
+          if (state.activeDeptId === 'hr') renderPhone();
+        };
+
+        legacyAuth.onAuthStateChanged((user) => {
+          if (!user) {
+            legacyAuth.signInAnonymously().catch(() => {});
+            return;
+          }
+          const colRef = (name) => legacyDb.collection('artifacts').doc(LEGACY_APP_ID).collection('public').doc('data').collection(name);
+
+          colRef('employees').onSnapshot((snap) => {
+            snap.docs.forEach(d => {
+              const emp = { id: d.id, ...d.data() };
+              if (emp.base && emp.base !== LEGACY_BASE) return;
+              const existing = state.employees.find(e => e.legacyId === emp.id || e.name === emp.name);
+              if (existing) {
+                existing.legacyId = emp.id;
+                if (emp.role) existing.role = emp.role;
+                if (emp.type) existing.type = emp.type;
+              }
+            });
+            if (state.tsnAppShifts.length > 0) applyLegacyShiftsToState(state.tsnAppShifts);
+          }, () => {});
+
+          colRef('shifts').onSnapshot((snap) => {
+            const list = snap.docs
+              .map(d => ({ id: d.id, ...d.data() }))
+              .filter(s => !s.base || s.base === LEGACY_BASE);
+            if (list.length > 0) {
+              applyLegacyShiftsToState(list);
+            }
+          }, () => {});
+        });
+      } catch (_) {}
     }
 
     // Check sessionStorage on load: if not logged in, enforce full-screen Login Gate
