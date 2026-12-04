@@ -643,8 +643,12 @@
       activeEmpId: 'TSN004',
       onboardingSelectedEmpId: 'TSN004',
       onboardingProfiles: {},
+      schedFormDate: '2026-12-08',
+      schedFormSite: 'madou',
+      schedFormStation: '內場',
       rosterMonth: '2026-12',
       rosterMode: 'month', // 'month' | 'week'
+      rosterWeekStart: 1,
       hoursReportMode: 'today', // 'today' | 'month'
       monthlyRoster: {
         '2026-12': {
@@ -1501,20 +1505,20 @@
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">排休日期</label>
-                  <input id="sched-date" type="date" value="${state.activeScheduleDate}" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
+                  <input id="sched-date" type="date" value="${state.schedFormDate}" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50" />
                 </div>
                 <div>
                   <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">據點</label>
                   <select id="sched-site" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50">
-                    ${SITES.map(s => `<option value="${s.id}" ${s.id === (state.store === 'all' ? 'madou' : state.store) ? 'selected' : ''}>${s.name}</option>`).join('')}
+                    ${SITES.map(s => `<option value="${s.id}" ${s.id === state.schedFormSite ? 'selected' : ''}>${s.name}</option>`).join('')}
                   </select>
                 </div>
               </div>
 
               <div>
-                <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">所屬工作崗位（已載入 ${state.activeScheduleDate} 排休上限檢查）</label>
+                <label class="block text-[10px] font-semibold text-stone-500 mb-0.5">所屬工作崗位（已載入 ${state.schedFormDate} 排休上限檢查）</label>
                 <select id="sched-station" class="w-full text-xs border border-stone-200 rounded-lg px-2 py-1.5 bg-stone-50">
-                  ${WORKSTATIONS.map(w => `<option value="${w}">${w}（單日排休上限 ${state.leaveLimits[w] || 1} 人）</option>`).join('')}
+                  ${WORKSTATIONS.map(w => `<option value="${w}" ${w === state.schedFormStation ? 'selected' : ''}>${w}（單日排休上限 ${state.leaveLimits[w] || 2} 人）</option>`).join('')}
                 </select>
               </div>
 
@@ -1526,10 +1530,21 @@
               const [ry, rm] = state.rosterMonth.split('-').map(Number);
               const daysInMonth = new Date(ry, rm, 0).getDate();
               const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+              const wStart = Math.max(1, Math.min(state.rosterWeekStart || 1, Math.max(1, daysInMonth - 6)));
               const daysList = state.rosterMode === 'week'
-                ? Array.from({ length: Math.min(7, daysInMonth) }, (_, i) => i + 1)
+                ? Array.from({ length: Math.min(7, daysInMonth - wStart + 1) }, (_, i) => wStart + i)
                 : Array.from({ length: daysInMonth }, (_, i) => i + 1);
               const monthData = state.monthlyRoster[state.rosterMonth] || {};
+              // Live-merge scheduledLeaves for this month so any newly submitted leave shows immediately as '休'
+              const mergedMonthData = JSON.parse(JSON.stringify(monthData));
+              state.scheduledLeaves.forEach(l => {
+                if (!l.date || !l.date.startsWith(state.rosterMonth + '-')) return;
+                const dNum = parseInt(l.date.slice(8, 10), 10);
+                const empObj = state.employees.find(e => e.id === l.empId || e.name === l.staff);
+                if (!empObj || !dNum) return;
+                if (!mergedMonthData[empObj.id]) mergedMonthData[empObj.id] = {};
+                if (!mergedMonthData[empObj.id][dNum]) mergedMonthData[empObj.id][dNum] = '休';
+              });
               const rosterEmps = role.level >= 4 ? state.employees.filter(e => e.rbac !== 'admin' || e.id === activeEmp.id) : [activeEmp];
               const shiftStyle = {
                 '全': 'bg-emerald-100 text-emerald-900 font-bold',
@@ -1565,7 +1580,7 @@
                       </thead>
                       <tbody class="divide-y divide-stone-100">
                         ${rosterEmps.map(emp => {
-                          const empRow = monthData[emp.id] || {};
+                          const empRow = mergedMonthData[emp.id] || {};
                           return `
                             <tr>
                               <td class="sticky left-0 z-10 bg-white px-2.5 py-1.5 font-bold text-stone-800 border-r border-stone-200 whitespace-nowrap">${emp.name}</td>
@@ -1586,7 +1601,7 @@
                           ${daysList.map(d => {
                             let cnt = 0;
                             rosterEmps.forEach(emp => {
-                              const c = (monthData[emp.id] || {})[d];
+                              const c = (mergedMonthData[emp.id] || {})[d];
                               if (c && c !== '休') cnt++;
                             });
                             return `<td class="px-1.5 py-1.5 text-center">${cnt}</td>`;
@@ -3282,10 +3297,22 @@
             createdAt: new Date().toISOString()
           };
           state.scheduledLeaves.unshift(newLeave);
+          if (date && date.length >= 10) {
+            const ym = date.slice(0, 7);
+            const dayNum = parseInt(date.slice(8, 10), 10);
+            state.rosterMonth = ym;
+            state.rosterWeekStart = Math.max(1, dayNum - ((dayNum - 1) % 7));
+            if (!state.monthlyRoster[ym]) state.monthlyRoster[ym] = {};
+            if (!state.monthlyRoster[ym][emp.id]) state.monthlyRoster[ym][emp.id] = {};
+            state.monthlyRoster[ym][emp.id][dayNum] = '休';
+            if (window.tsnDb) {
+              window.tsnDb.collection('tsn_monthly_roster').doc(ym).set(state.monthlyRoster[ym], { merge: true }).catch(() => {});
+            }
+          }
           if (window.tsnDb) {
             window.tsnDb.collection('tsn_leaves').add(newLeave).catch(() => {});
           }
-          showToast(`已成功登記 ${date} ${getSiteName(site)}・${station} 排休（已同步雲端）！`);
+          showToast(`已成功登記 ${date} ${getSiteName(site)}・${station} 排休（班表已即時同步雲端）！`);
           renderPhone();
         });
       }
@@ -3306,9 +3333,27 @@
                 return;
               }
               const empMap = {};
-              state.employees = raw.employees.map(emp => {
+              raw.employees.forEach(emp => {
                 empMap[emp.id] = emp;
-                return { id: emp.id, name: emp.name, role: emp.role || '機動人員', type: emp.type || 'PT' };
+                const existing = state.employees.find(e => e.legacyId === emp.id || e.name === emp.name);
+                if (existing) {
+                  existing.legacyId = emp.id;
+                  if (emp.role) existing.role = emp.role;
+                  if (emp.type) existing.type = emp.type;
+                } else {
+                  const nextNum = String(state.employees.length + 1).padStart(3, '0');
+                  state.employees.push({
+                    id: 'TSN' + nextNum,
+                    legacyId: emp.id,
+                    name: emp.name,
+                    role: emp.role || '機動人員',
+                    type: emp.type || 'PT',
+                    rbac: 'staff',
+                    primarySite: 'madou',
+                    supportSites: [],
+                    pin: '0000'
+                  });
+                }
               });
 
               const normDateKey = (k) => {
@@ -4550,6 +4595,24 @@
 
     let pendingHealthPhoto = '';
     document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'sched-site') {
+        state.schedFormSite = e.target.value;
+        return;
+      }
+      if (e.target && e.target.id === 'sched-station') {
+        state.schedFormStation = e.target.value;
+        return;
+      }
+      if (e.target && e.target.id === 'sched-date') {
+        state.schedFormDate = e.target.value;
+        if (state.schedFormDate && state.schedFormDate.length >= 10) {
+          state.rosterMonth = state.schedFormDate.slice(0, 7);
+          const dNum = parseInt(state.schedFormDate.slice(8, 10), 10) || 1;
+          state.rosterWeekStart = Math.max(1, dNum - ((dNum - 1) % 7));
+          renderPhone();
+        }
+        return;
+      }
       if (e.target && e.target.id === 'onb-emp-picker') {
         state.onboardingSelectedEmpId = e.target.value;
         pendingHealthPhoto = '';
@@ -4700,9 +4763,27 @@
       }
 
       if (e.target && (e.target.id === 'btn-roster-prev' || e.target.id === 'btn-roster-next')) {
+        const dir = e.target.id === 'btn-roster-next' ? 1 : -1;
         const [y, m] = state.rosterMonth.split('-').map(Number);
-        const dt = new Date(y, m - 1 + (e.target.id === 'btn-roster-next' ? 1 : -1), 1);
-        state.rosterMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        const daysInM = new Date(y, m, 0).getDate();
+        if (state.rosterMode === 'week') {
+          const nextStart = (state.rosterWeekStart || 1) + dir * 7;
+          if (nextStart < 1) {
+            const dt = new Date(y, m - 2, 1);
+            state.rosterMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+            state.rosterWeekStart = Math.max(1, new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate() - 6);
+          } else if (nextStart > daysInM) {
+            const dt = new Date(y, m, 1);
+            state.rosterMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+            state.rosterWeekStart = 1;
+          } else {
+            state.rosterWeekStart = nextStart;
+          }
+        } else {
+          const dt = new Date(y, m - 1 + dir, 1);
+          state.rosterMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+          state.rosterWeekStart = 1;
+        }
         renderPhone();
         return;
       }
