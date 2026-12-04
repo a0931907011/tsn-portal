@@ -646,6 +646,8 @@
       schedFormDate: '2026-12-08',
       schedFormSite: 'madou',
       schedFormStation: '內場',
+      schedQueryActive: false,
+      rosterSiteFilter: 'all',
       rosterMonth: '2026-12',
       rosterMode: 'month', // 'month' | 'week'
       rosterWeekStart: 1,
@@ -1522,7 +1524,49 @@
                 </select>
               </div>
 
-              <button type="submit" class="w-full py-2 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 transition">送出排休申請（自動檢查上限）</button>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-query-sched-day" type="button" class="py-2 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 transition flex items-center justify-center gap-1 shadow-sm">
+                  <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                  <span>查詢當日排休/班表</span>
+                </button>
+                <button type="submit" class="py-2 rounded-xl bg-[#12372a] text-white text-xs font-bold hover:bg-emerald-900 transition shadow-sm">送出排休申請</button>
+              </div>
+
+              ${state.schedQueryActive ? (() => {
+                const qDate = state.schedFormDate;
+                const qSite = state.schedFormSite;
+                const qLeaves = state.scheduledLeaves.filter(l => l.date === qDate && l.site === qSite);
+                const ym = (qDate || '').slice(0, 7);
+                const dNum = parseInt((qDate || '').slice(8, 10), 10);
+                const mData = state.monthlyRoster[ym] || {};
+                const siteEmps = state.employees.filter(e => e.primarySite === qSite || (e.supportSites && e.supportSites.includes(qSite)));
+                const workingList = [];
+                siteEmps.forEach(emp => {
+                  const c = (mData[emp.id] || {})[dNum];
+                  if (c && c !== '休') workingList.push(`${emp.name}(${c})`);
+                });
+                const stLeft = WORKSTATIONS.slice(0, 6).map(w => {
+                  const used = qLeaves.filter(l => l.station === w).length;
+                  const lim = state.leaveLimits[w] || 2;
+                  const rem = Math.max(0, lim - used);
+                  return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${rem === 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-800'}">${w} 剩${rem}</span>`;
+                }).join('');
+                return `
+                  <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 space-y-1.5 text-[11px]">
+                    <div class="flex items-center justify-between">
+                      <span class="font-bold text-sky-950">🔍 ${qDate}・${getSiteName(qSite)} 查詢結果</span>
+                      <button type="button" id="btn-close-sched-query" class="text-[10px] text-sky-700 underline">收合</button>
+                    </div>
+                    <div class="text-stone-700">
+                      <strong>已排休（${qLeaves.length}人）：</strong>${qLeaves.length ? qLeaves.map(l => `${l.staff}(${l.station})`).join('、') : '目前無人排休'}
+                    </div>
+                    <div class="text-stone-700">
+                      <strong>當日排班（${workingList.length}人）：</strong>${workingList.length ? workingList.join('、') : '尚未排定或請點下方月班表查看'}
+                    </div>
+                    <div class="flex flex-wrap gap-1 pt-0.5">${stLeft}</div>
+                  </div>
+                `;
+              })() : ''}
             </form>
 
             <!-- Monthly / Weekly Roster Matrix (Sticky Employee Column + Daily Headcount) -->
@@ -1545,7 +1589,11 @@
                 if (!mergedMonthData[empObj.id]) mergedMonthData[empObj.id] = {};
                 if (!mergedMonthData[empObj.id][dNum]) mergedMonthData[empObj.id][dNum] = '休';
               });
-              const rosterEmps = role.level >= 4 ? state.employees.filter(e => e.rbac !== 'admin' || e.id === activeEmp.id) : [activeEmp];
+              const baseEmps = role.level >= 4 ? state.employees.filter(e => e.rbac !== 'admin' || e.id === activeEmp.id) : [activeEmp];
+              const rosterEmps = state.rosterSiteFilter === 'all'
+                ? baseEmps
+                : baseEmps.filter(e => e.primarySite === state.rosterSiteFilter || (e.supportSites && e.supportSites.includes(state.rosterSiteFilter)));
+              const highlightDay = (state.schedFormDate && state.schedFormDate.startsWith(state.rosterMonth + '-')) ? parseInt(state.schedFormDate.slice(8, 10), 10) : -1;
               const shiftStyle = {
                 '全': 'bg-emerald-100 text-emerald-900 font-bold',
                 '早': 'bg-sky-100 text-sky-900 font-bold',
@@ -1565,6 +1613,14 @@
                       <button type="button" id="btn-roster-next" class="px-2 py-1 rounded-lg border border-stone-200 text-[10px] font-bold text-stone-700 hover:bg-stone-50">下個月</button>
                     </div>
                   </div>
+                  ${role.level >= 4 ? `
+                    <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+                      <button type="button" data-rsite="all" class="btn-roster-site shrink-0 text-[10px] px-2 py-0.5 rounded-full border font-bold ${state.rosterSiteFilter === 'all' ? 'bg-[#12372a] text-white border-[#12372a]' : 'bg-white text-stone-600 border-stone-200'}">全據點</button>
+                      ${SITES.map(s => `
+                        <button type="button" data-rsite="${s.id}" class="btn-roster-site shrink-0 text-[10px] px-2 py-0.5 rounded-full border font-bold ${state.rosterSiteFilter === s.id ? 'bg-[#12372a] text-white border-[#12372a]' : 'bg-white text-stone-600 border-stone-200'}">${s.short}</button>
+                      `).join('')}
+                    </div>
+                  ` : ''}
                   <div class="text-[10px] text-stone-500">左右滑動看整個月；員工欄固定在左邊。${role.level >= 4 ? '點擊格子可切換「全(8h)／早(4h)／晚(4h)／休」即時存雲端。' : '顯示您的本月排班表。'}</div>
                   <div class="overflow-x-auto border border-stone-200 rounded-xl">
                     <table class="text-[10px] border-collapse min-w-max w-full">
@@ -1574,7 +1630,8 @@
                           ${daysList.map(d => {
                             const wd = weekdays[new Date(ry, rm - 1, d).getDay()];
                             const isWknd = wd === '週日' || wd === '週六';
-                            return `<th class="px-1.5 py-1 text-center font-bold min-w-[34px] ${isWknd ? 'text-rose-600 bg-rose-50/50' : ''}"><div>${d}</div><div class="text-[8px] font-normal">${wd}</div></th>`;
+                            const isHL = d === highlightDay;
+                            return `<th class="px-1.5 py-1 text-center font-bold min-w-[34px] ${isHL ? 'bg-amber-200 text-amber-950 ring-1 ring-amber-400' : (isWknd ? 'text-rose-600 bg-rose-50/50' : '')}"><div>${d}</div><div class="text-[8px] font-normal">${wd}</div></th>`;
                           }).join('')}
                         </tr>
                       </thead>
@@ -4752,6 +4809,36 @@
       if (e.target && e.target.id === 'btn-gate-logout') {
         try { sessionStorage.removeItem('tsn_logged_in_emp'); } catch (_) {}
         showLoginGate();
+        return;
+      }
+
+      if (e.target && (e.target.id === 'btn-query-sched-day' || (e.target.closest && e.target.closest('#btn-query-sched-day')))) {
+        const dEl = document.getElementById('sched-date');
+        const sEl = document.getElementById('sched-site');
+        if (dEl && dEl.value) state.schedFormDate = dEl.value;
+        if (sEl && sEl.value) state.schedFormSite = sEl.value;
+        state.schedQueryActive = true;
+        state.rosterSiteFilter = state.schedFormSite;
+        if (state.schedFormDate && state.schedFormDate.length >= 10) {
+          state.rosterMonth = state.schedFormDate.slice(0, 7);
+          const dNum = parseInt(state.schedFormDate.slice(8, 10), 10) || 1;
+          state.rosterWeekStart = Math.max(1, dNum - ((dNum - 1) % 7));
+        }
+        renderPhone();
+        showToast(`已查詢 ${state.schedFormDate}・${getSiteName(state.schedFormSite)} 排休與班表`);
+        return;
+      }
+
+      if (e.target && e.target.id === 'btn-close-sched-query') {
+        state.schedQueryActive = false;
+        renderPhone();
+        return;
+      }
+
+      const rsBtn = e.target && e.target.closest && e.target.closest('.btn-roster-site');
+      if (rsBtn) {
+        state.rosterSiteFilter = rsBtn.dataset.rsite;
+        renderPhone();
         return;
       }
 
