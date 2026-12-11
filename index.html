@@ -1712,7 +1712,7 @@
                 ` : ''}
               </div>
               <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-between gap-2">
-                <span class="truncate">${state.tsnAppLive.connected ? `🟢 已即時連線 tsn-app 雲端（共 ${state.tsnAppLive.shiftsCount} 筆班表）` : `來源：${state.tsnImportMeta.source}`}</span>
+                <span class="truncate">${state.tsnAppLive.connected ? `🟢 ${state.tsnAppLive.sourceLabel || '已即時連線 tsn-app 雲端'}（共 ${state.tsnAppLive.shiftsCount} 筆班表）` : `🟡 ${state.tsnAppLive.errorMsg || '尚未連線 tsn-app'}（目前：${state.tsnImportMeta.source}）`}</span>
                 <span class="font-bold shrink-0">${state.tsnAppLive.lastSync || state.activeScheduleDate}</span>
               </div>
               <div class="space-y-1.5">
@@ -5107,9 +5107,21 @@
           madou_off: '麻豆店休', liujia_off: '六甲店休'
         };
 
+        const legacyEmpById = {};
+        const matchLegacyEmp = (empId) => {
+          let found = state.employees.find(e => e.legacyId === empId || e.id === empId);
+          if (!found && legacyEmpById[empId]) {
+            const leg = legacyEmpById[empId];
+            found = state.employees.find(e => e.name === leg.name);
+            if (found) found.legacyId = empId;
+          }
+          return found;
+        };
+
         const applyLegacyShiftsToState = (rawShifts) => {
           state.tsnAppShifts = rawShifts;
           state.tsnAppLive.connected = true;
+          state.tsnAppLive.errorMsg = '';
           state.tsnAppLive.shiftsCount = rawShifts.length;
           const now = new Date();
           state.tsnAppLive.lastSync = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} 同步`;
@@ -5121,7 +5133,7 @@
             if (!iso || iso.length < 10) return;
             const ym = iso.slice(0, 7);
             const dayNum = parseInt(iso.slice(8, 10), 10);
-            const matchedEmp = state.employees.find(e => e.legacyId === rec.empId || e.id === rec.empId);
+            const matchedEmp = matchLegacyEmp(rec.empId);
             const eid = matchedEmp ? matchedEmp.id : rec.empId;
             if (!monthsMap[ym]) monthsMap[ym] = {};
             if (!monthsMap[ym][eid]) monthsMap[ym][eid] = {};
@@ -5137,13 +5149,13 @@
             state.monthlyRoster[ym] = { ...(state.monthlyRoster[ym] || {}), ...mObj };
           });
 
-          // Build todayShifts for today's date (or latest available date)
+          // Build todayShifts for today's date
           const todayIso = now.toISOString().slice(0, 10);
           const todayRecs = rawShifts.filter(s => normDateKeyLive(s.key) === todayIso);
           if (todayRecs.length > 0) {
             const liveToday = [];
             todayRecs.filter(r => r.leaveType === 'work').forEach(rec => {
-              const emp = state.employees.find(e => e.legacyId === rec.empId || e.id === rec.empId) || { name: '夥伴', role: '機動', type: 'PT' };
+              const emp = matchLegacyEmp(rec.empId) || legacyEmpById[rec.empId] || { name: '夥伴', role: '機動', type: 'PT' };
               const sid = locToSiteIdLive(rec.shift1Loc);
               const sObj = SITES.find(x => x.id === sid) || SITES[0];
               const segs = [];
@@ -5170,7 +5182,7 @@
             .filter(r => r.leaveType && r.leaveType !== 'work')
             .map(rec => {
               const iso = normDateKeyLive(rec.key);
-              const emp = state.employees.find(e => e.legacyId === rec.empId || e.id === rec.empId) || { name: '夥伴', role: '機動', id: rec.empId };
+              const emp = matchLegacyEmp(rec.empId) || legacyEmpById[rec.empId] || { name: '夥伴', role: '機動', id: rec.empId };
               const lSite = rec.leaveType === 'liujia_off' ? 'liujia' : (rec.leaveType === 'madou_off' ? 'madou' : locToSiteIdLive(rec.shift1Loc));
               return {
                 date: iso,
@@ -5185,20 +5197,29 @@
           state.scheduledLeaves = [...portalOnlyLeaves, ...legacyLeaves];
           state.tsnImportMeta.decShifts = rawShifts.filter(s => String(s.key || '').startsWith('2026_12_')).length;
 
-          // Also push synced months & recent shifts to tsn-portal-37189 cloud so all phones see them!
+          // Also push sanitized synced months & recent shifts to tsn-portal-37189 cloud so all phones see them!
           if (window.tsnDb) {
-            Object.entries(monthsMap).forEach(([ym, mObj]) => {
+            Object.entries(monthsMap).forEach(([ym]) => {
               if (ym >= '2026-11') {
-                window.tsnDb.collection('tsn_monthly_roster').doc(ym).set(state.monthlyRoster[ym], { merge: true }).catch(() => {});
+                const cleanRoster = JSON.parse(JSON.stringify(state.monthlyRoster[ym] || {}));
+                window.tsnDb.collection('tsn_monthly_roster').doc(ym).set(cleanRoster, { merge: true }).catch(() => {});
               }
             });
-            window.tsnDb.collection('tsn_schedule').doc('latest').set({
+            const compactShifts = rawShifts
+              .filter(s => String(s.key || '').startsWith('2026_12') || String(s.key || '').startsWith('2027_'))
+              .map(s => JSON.parse(JSON.stringify({
+                id: s.id || '', key: s.key || '', empId: s.empId || '', leaveType: s.leaveType || 'work',
+                shift1Start: s.shift1Start || '', shift1End: s.shift1End || '', shift1Loc: s.shift1Loc || '', shift1Station: s.shift1Station || '',
+                shift2Start: s.shift2Start || '', shift2End: s.shift2End || '', shift2Loc: s.shift2Loc || '', shift2Station: s.shift2Station || '',
+                shift3Start: s.shift3Start || '', shift3End: s.shift3End || '', base: s.base || ''
+              })));
+            window.tsnDb.collection('tsn_schedule').doc('latest').set(JSON.parse(JSON.stringify({
               activeScheduleDate: state.activeScheduleDate,
               tsnImportMeta: state.tsnImportMeta,
               todayShifts: state.todayShifts,
-              tsnAppShifts: rawShifts.filter(s => String(s.key || '').startsWith('2026_12') || String(s.key || '').startsWith('2027_')),
+              tsnAppShifts: compactShifts,
               updatedAt: new Date().toISOString()
-            }, { merge: true }).catch(() => {});
+            })), { merge: true }).catch(() => {});
           }
 
           if (state.activeDeptId === 'hr') renderPhone();
@@ -5217,6 +5238,7 @@
               if (Array.isArray(emps)) {
                 emps.forEach(emp => {
                   if (emp.base && emp.base !== LEGACY_BASE) return;
+                  legacyEmpById[emp.id] = emp;
                   const ex = state.employees.find(e => e.legacyId === emp.id || e.name === emp.name);
                   if (ex) { ex.legacyId = emp.id; if (emp.role) ex.role = emp.role; if (emp.type) ex.type = emp.type; }
                 });
@@ -5229,18 +5251,30 @@
               applyLegacyShiftsToState(filtered);
               if (!silent) showToast(`☁️ 已從本機 tsn-app 抓取 ${filtered.length} 筆最新班表並推上雲端！`);
               return true;
+            } else if (!silent) {
+              showToast('本機 tsn_shifts 為空或沒有 0931907011 班表資料');
             }
-          } catch (_) {}
+          } catch (err) {
+            if (!silent) showToast(`讀取本機班表失敗：${err && err.message ? err.message : '格式錯誤'}`);
+          }
           return false;
         };
 
         // First try reading shared same-origin localStorage (a0931907011.github.io) immediately!
         window.syncFromSameOriginLocalTsnApp(true);
 
+        // Auto-sync immediately if tsn-app writes to localStorage in another tab
+        window.addEventListener('storage', (ev) => {
+          if (ev.key === 'tsn_shifts' || ev.key === 'tsn_emp') {
+            window.syncFromSameOriginLocalTsnApp(true);
+          }
+        });
+
         legacyAuth.onAuthStateChanged((user) => {
           if (!user) {
             legacyAuth.signInAnonymously().catch((err) => {
-              state.tsnAppLive.errorMsg = '舊系統雲端權限未開，改用本機同步';
+              state.tsnAppLive.errorMsg = `舊雲端登入失敗 (${err && err.code ? err.code : 'auth'})，請點「⚡ 抓本機班表」`;
+              if (state.activeDeptId === 'hr') renderPhone();
             });
             return;
           }
@@ -5250,6 +5284,7 @@
             snap.docs.forEach(d => {
               const emp = { id: d.id, ...d.data() };
               if (emp.base && emp.base !== LEGACY_BASE) return;
+              legacyEmpById[emp.id] = emp;
               const existing = state.employees.find(e => e.legacyId === emp.id || e.name === emp.name);
               if (existing) {
                 existing.legacyId = emp.id;
@@ -5267,9 +5302,13 @@
             if (list.length > 0) {
               state.tsnAppLive.sourceLabel = '已即時連線 tsn-app 雲端';
               applyLegacyShiftsToState(list);
+            } else {
+              state.tsnAppLive.errorMsg = `舊雲端班表 0 筆 (總計 ${snap.docs.length} 筆)，請點「⚡ 抓本機班表」`;
+              if (state.activeDeptId === 'hr') renderPhone();
             }
-          }, () => {
-            state.tsnAppLive.errorMsg = '舊系統為本機模式';
+          }, (err) => {
+            state.tsnAppLive.errorMsg = `舊雲端讀取受限 (${err && err.code ? err.code : 'permission'})，請點「⚡ 抓本機班表」`;
+            if (state.activeDeptId === 'hr') renderPhone();
           });
         });
       } catch (_) {}
