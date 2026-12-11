@@ -1615,7 +1615,7 @@
                 if (!mergedMonthData[empObj.id]) mergedMonthData[empObj.id] = {};
                 if (!mergedMonthData[empObj.id][dNum]) mergedMonthData[empObj.id][dNum] = '休';
               });
-              const baseEmps = role.level >= 4 ? state.employees.filter(e => e.rbac !== 'admin' || e.id === activeEmp.id) : [activeEmp];
+              const baseEmps = role.level >= 4 ? state.employees.filter(e => e.active !== false && (e.rbac !== 'admin' || e.id === activeEmp.id)) : [activeEmp];
               const rosterEmps = state.rosterSiteFilter === 'all'
                 ? baseEmps
                 : baseEmps.filter(e => e.primarySite === state.rosterSiteFilter || (e.supportSites && e.supportSites.includes(state.rosterSiteFilter)));
@@ -1704,8 +1704,11 @@
                   <div class="text-[10px] text-stone-400 mt-0.5">已同步 ${state.employees.length} 位夥伴・12月已排 ${state.tsnImportMeta.decShifts} 筆</div>
                 </div>
                 ${role.level >= 4 ? `
-                  <input id="tsn-json-file-input" type="file" accept=".json,application/json" class="hidden" />
-                  <button id="btn-import-tsn-json" type="button" class="shrink-0 text-[10px] px-2.5 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 transition shadow-sm">匯入 tsn-app .json</button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button id="btn-sync-local-tsn" type="button" class="text-[10px] px-2 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition shadow-sm">⚡ 抓本機班表</button>
+                    <input id="tsn-json-file-input" type="file" accept=".json,application/json" class="hidden" />
+                    <button id="btn-import-tsn-json" type="button" class="text-[10px] px-2 py-1.5 rounded-lg bg-purple-600 text-white font-bold hover:bg-purple-700 transition shadow-sm">匯入 .json</button>
+                  </div>
                 ` : ''}
               </div>
               <div class="text-[10px] px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-between gap-2">
@@ -4225,6 +4228,15 @@
               </div>
               <button id="btn-save-emp-pin" type="button" class="w-full py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">儲存生日 PIN 至雲端</button>
             </div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+              <div class="text-[11px] font-bold text-rose-900">👤 班表人員顯示管理（離職／停用隱藏）</div>
+              <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                ${state.employees.filter(e => e.rbac !== 'admin').map(emp => `
+                  <button type="button" data-toggle-emp-active="${emp.id}" class="btn-toggle-emp-active px-2 py-0.5 rounded-full text-[10px] font-bold border ${emp.active === false ? 'bg-stone-200 text-stone-500 border-stone-300 line-through' : 'bg-white text-emerald-900 border-emerald-300'}">${emp.name}</button>
+                `).join('')}
+              </div>
+              <div class="text-[10px] text-rose-700">點擊名字可切換「顯示／從班表隱藏」並同步雲端</div>
+            </div>
           </div>
         `);
         document.getElementById('admin-modal-close').addEventListener('click', closePhoneModal);
@@ -4855,6 +4867,27 @@
         return;
       }
 
+      if (e.target && e.target.id === 'btn-sync-local-tsn') {
+        if (window.syncFromSameOriginLocalTsnApp) window.syncFromSameOriginLocalTsnApp(false);
+        return;
+      }
+
+      const togEmpBtn = e.target && e.target.closest && e.target.closest('.btn-toggle-emp-active');
+      if (togEmpBtn) {
+        const eid = togEmpBtn.dataset.toggleEmpActive;
+        const emp = state.employees.find(x => x.id === eid);
+        if (emp) {
+          emp.active = emp.active === false ? true : false;
+          if (window.tsnDb) {
+            window.tsnDb.collection('tsn_employees').doc(emp.id).set(emp, { merge: true }).catch(() => {});
+          }
+          togEmpBtn.className = `btn-toggle-emp-active px-2 py-0.5 rounded-full text-[10px] font-bold border ${emp.active === false ? 'bg-stone-200 text-stone-500 border-stone-300 line-through' : 'bg-white text-emerald-900 border-emerald-300'}`;
+          showToast(`${emp.name} 已設為「${emp.active === false ? '從班表隱藏' : '顯示於班表'}」`);
+          renderPhone();
+        }
+        return;
+      }
+
       if (e.target && e.target.id === 'btn-close-sched-query') {
         state.schedQueryActive = false;
         renderPhone();
@@ -5015,6 +5048,11 @@
           if (d.tsnImportMeta) state.tsnImportMeta = d.tsnImportMeta;
           if (Array.isArray(d.todayShifts) && d.todayShifts.length) state.todayShifts = d.todayShifts;
           if (Array.isArray(d.scheduledLeaves) && d.scheduledLeaves.length) state.scheduledLeaves = d.scheduledLeaves;
+          if (Array.isArray(d.tsnAppShifts) && d.tsnAppShifts.length && state.tsnAppShifts.length === 0) {
+            state.tsnAppShifts = d.tsnAppShifts;
+            state.tsnAppLive.connected = true;
+            state.tsnAppLive.shiftsCount = d.tsnAppShifts.length;
+          }
           if (state.activeDeptId === 'hr') renderPhone();
         }
       }, () => {});
@@ -5147,12 +5185,63 @@
           state.scheduledLeaves = [...portalOnlyLeaves, ...legacyLeaves];
           state.tsnImportMeta.decShifts = rawShifts.filter(s => String(s.key || '').startsWith('2026_12_')).length;
 
+          // Also push synced months & recent shifts to tsn-portal-37189 cloud so all phones see them!
+          if (window.tsnDb) {
+            Object.entries(monthsMap).forEach(([ym, mObj]) => {
+              if (ym >= '2026-11') {
+                window.tsnDb.collection('tsn_monthly_roster').doc(ym).set(state.monthlyRoster[ym], { merge: true }).catch(() => {});
+              }
+            });
+            window.tsnDb.collection('tsn_schedule').doc('latest').set({
+              activeScheduleDate: state.activeScheduleDate,
+              tsnImportMeta: state.tsnImportMeta,
+              todayShifts: state.todayShifts,
+              tsnAppShifts: rawShifts.filter(s => String(s.key || '').startsWith('2026_12') || String(s.key || '').startsWith('2027_')),
+              updatedAt: new Date().toISOString()
+            }, { merge: true }).catch(() => {});
+          }
+
           if (state.activeDeptId === 'hr') renderPhone();
         };
 
+        window.syncFromSameOriginLocalTsnApp = (silent = false) => {
+          try {
+            const rawEmpStr = localStorage.getItem('tsn_emp');
+            const rawShiftStr = localStorage.getItem('tsn_shifts');
+            if (!rawShiftStr) {
+              if (!silent) showToast('這台電腦尚未在本機找到 tsn-app 資料，請先在這台電腦開一次舊排班系統或匯入 .json');
+              return false;
+            }
+            if (rawEmpStr) {
+              const emps = JSON.parse(rawEmpStr);
+              if (Array.isArray(emps)) {
+                emps.forEach(emp => {
+                  if (emp.base && emp.base !== LEGACY_BASE) return;
+                  const ex = state.employees.find(e => e.legacyId === emp.id || e.name === emp.name);
+                  if (ex) { ex.legacyId = emp.id; if (emp.role) ex.role = emp.role; if (emp.type) ex.type = emp.type; }
+                });
+              }
+            }
+            const shifts = JSON.parse(rawShiftStr);
+            const filtered = Array.isArray(shifts) ? shifts.filter(s => !s.base || s.base === LEGACY_BASE) : [];
+            if (filtered.length > 0) {
+              state.tsnAppLive.sourceLabel = '本機 tsn-app 已同步雲端';
+              applyLegacyShiftsToState(filtered);
+              if (!silent) showToast(`☁️ 已從本機 tsn-app 抓取 ${filtered.length} 筆最新班表並推上雲端！`);
+              return true;
+            }
+          } catch (_) {}
+          return false;
+        };
+
+        // First try reading shared same-origin localStorage (a0931907011.github.io) immediately!
+        window.syncFromSameOriginLocalTsnApp(true);
+
         legacyAuth.onAuthStateChanged((user) => {
           if (!user) {
-            legacyAuth.signInAnonymously().catch(() => {});
+            legacyAuth.signInAnonymously().catch((err) => {
+              state.tsnAppLive.errorMsg = '舊系統雲端權限未開，改用本機同步';
+            });
             return;
           }
           const colRef = (name) => legacyDb.collection('artifacts').doc(LEGACY_APP_ID).collection('public').doc('data').collection(name);
@@ -5176,9 +5265,12 @@
               .map(d => ({ id: d.id, ...d.data() }))
               .filter(s => !s.base || s.base === LEGACY_BASE);
             if (list.length > 0) {
+              state.tsnAppLive.sourceLabel = '已即時連線 tsn-app 雲端';
               applyLegacyShiftsToState(list);
             }
-          }, () => {});
+          }, () => {
+            state.tsnAppLive.errorMsg = '舊系統為本機模式';
+          });
         });
       } catch (_) {}
     }
