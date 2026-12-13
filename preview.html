@@ -452,7 +452,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const KIND_TO_SHIFT = { personal: 'personal', sick: 'sick', annual: 'annual', comp: 'off', other: 'off' };
   const ST_TXT = { pending: '審核中', approved: '已核准', rejected: '不核准', cancelled: '已取消' };
   const ST_CLS = { pending: 'st-wait', approved: 'st-ok', rejected: 'st-rej', cancelled: 'st-none' };
-  let reqKind = 'leave', reqMsg = '', reqMsgCls = '', reqPrefill = null, reqBusy = false;
+  let reqKind = 'leave', reqMsg = '', reqMsgCls = '', reqPrefill = null, reqBusy = false, reqProof = null, reqLk = 'personal';
   const fmtD = (iso) => { const d = parseIso(iso); return d ? `${d.getMonth() + 1}/${d.getDate()}（${W[d.getDay()]}）` : ''; };
   const hrs = (n) => (Math.round(n * 10) / 10) + ' 小時';
   function schedHours(iso) {
@@ -485,11 +485,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     list.forEach((r) => {
       h += `<div class="rq"><div class="t1"><span>${reqSummary(r)}</span><span class="st ${ST_CLS[r.status]}">${ST_TXT[r.status]}</span></div>
         <div class="t2">${r.reason ? '事由：' + esc(r.reason) + '<br>' : ''}${stepTxt(r)}</div>
-        ${r.status === 'pending' ? `<div class="acts"><button class="cx" data-cancel-req="${esc(r.id)}">取消這筆申請</button></div>` : ''}</div>`;
+        ${r.kind === 'leave' ? (r.proof ? '<div class="t2">📎 已附證明</div>' : (r.leaveKind === 'sick' ? '<div class="t2" style="color:#b03030;font-weight:700">⚠️ 還沒上傳就醫證明</div>' : '')) : ''}
+        ${(r.status === 'pending' || r.status === 'approved') && r.kind === 'leave' ? `<div class="acts">${r.status === 'pending' ? `<button class="cx" data-cancel-req="${esc(r.id)}">取消申請</button>` : ''}<button class="cx" data-proof-req="${esc(r.id)}">📎 ${r.proof ? '換證明' : '補上傳證明'}</button></div>` : ''}
+        ${r.status === 'pending' && r.kind === 'ot' ? `<div class="acts"><button class="cx" data-cancel-req="${esc(r.id)}">取消申請</button></div>` : ''}</div>`;
     });
     return h + '</div>';
   }
-  function needOf(kind) { return kind === 'ot' ? [4, 5] : [4]; }
+  function needOf() { return [4, 5]; } // 淑德（L4）審完 → 老闆（L5）核准
   function nextLevel(r) { return (r.need || [4]).find((n) => !(r.approvals || []).some((a) => a.level >= n)) || 0; }
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
@@ -499,7 +501,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     list.forEach((r) => {
       h += `<div class="rq"><div class="t1"><span>${esc(r.name)}</span><span class="st st-wait">${r.kind === 'ot' ? '加班' : '請假'}</span></div>
         <div style="font-size:17px;font-weight:700;margin-top:4px">${reqSummary(r)}</div>
-        <div class="t2">${r.reason ? '事由：' + esc(r.reason) + '<br>' : ''}${(r.approvals || []).length ? stepTxt(r) + '<br>' : ''}申請時間 ${esc((r.createdAt || '').slice(5, 16).replace('T', ' '))}</div>
+        <div class="t2">${r.reason ? '事由：' + esc(r.reason) + '<br>' : ''}${(r.approvals || []).length ? stepTxt(r) + '<br>' : ''}申請時間 ${r.ts ? (() => { const d = new Date(r.ts); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })() : ''}</div>
+        ${r.kind === 'leave' ? (r.proof ? `<img src="${esc(r.proof)}" alt="證明">` : (r.leaveKind === 'sick' ? '<div class="t2" style="color:#b03030;font-weight:700">⚠️ 還沒上傳就醫證明</div>' : '')) : ''}
         <div class="acts"><button data-ok-req="${esc(r.id)}">✅ 核准</button><button class="no" data-no-req="${esc(r.id)}">不核准</button></div></div>`;
     });
     ph.forEach((p) => {
@@ -516,10 +519,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     let h = `<button class="sub" data-go="mine" style="font-size:17px;font-weight:800;margin:4px">‹ 回「我的」</button>`;
     h += `<div class="big-date" style="font-size:24px">${reqKind === 'ot' ? '申請加班' : '我要請假'}</div>`;
     h += `<div class="card" id="rf" data-k="${reqKind}" data-part="no">`;
-    h += `<div class="types lvonly">${Object.keys(LEAVE_KINDS).map((k, i) => `<button data-lk="${k}" class="${i === 0 ? 'on' : ''}">${LEAVE_KINDS[k]}</button>`).join('')}</div>`;
-    h += `<div class="sub lvonly" id="lkTip">事假：請寫事由</div>`;
+    h += `<div class="types lvonly">${Object.keys(LEAVE_KINDS).map((k) => `<button data-lk="${k}" class="${k === reqLk ? 'on' : ''}">${LEAVE_KINDS[k]}</button>`).join('')}</div>`;
+    h += `<div class="sub lvonly" id="lkTip">${lkTip(reqLk)}</div>`;
     h += `<div class="fld lvonly"><label>日期</label><div class="row"><input type="date" id="rqFrom" value="${t}"><span class="fullonly">到</span><input class="fullonly" type="date" id="rqTo" value="${t}"></div></div>`;
     h += `<label class="chk lvonly"><input type="checkbox" id="rqPart"> 只請部分時段（不是整天）</label>`;
+    h += `<div class="fld lvonly"><label>證明文件（病假請上傳就醫證明／收據）</label><button class="mbtn gray" id="rqProofBtn" style="margin-top:0">${reqProof ? '📷 換一張' : '📷 拍照或選照片'}</button>${reqProof ? `<img class="ph" src="${reqProof}" alt="證明">` : ''}<div class="sub" style="margin-top:4px">還沒看醫生可以先送出，之後在「我的申請」補上傳</div></div>`;
     h += `<div class="fld otonly"><label>加班日期</label><input type="date" id="otDate" value="${esc(pf.date || t)}"></div>`;
     h += `<div class="fld partonly otonly"><label>時間</label><div class="row"><input type="time" id="rqT1" value="${esc(pf.from || '')}"><span>到</span><input type="time" id="rqT2" value="${esc(pf.to || '')}"></div></div>`;
     h += `<div class="fld otonly"><label>加班要換成</label><select id="otPay"><option value="pay">加班費</option><option value="comp">補休（以後可以請補休）</option></select></div>`;
@@ -527,12 +531,15 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="sub lvonly" style="margin-top:10px">特休剩 ${anRemain == null ? '（還沒有到職日）' : anRemain + ' 天'}・補休剩 ${compBalance()} 小時</div>`;
     if (reqMsg) h += `<div class="pmsg ${reqMsgCls}">${reqMsg}</div>`;
     h += `<button class="mbtn" id="rqSend" ${reqBusy ? 'disabled' : ''}>${reqBusy ? '送出中…' : '送出申請'}</button></div>`;
-    h += `<div class="card sub">${reqKind === 'ot' ? '加班要先由總部主管、再由老闆核准。' : '請假由主管核准；核准後班表會自動改成休假（部分時段不會改班表）。'}病假請保留就醫證明，事後交給主管。</div>`;
+    h += `<div class="card sub">${reqKind === 'ot' ? '加班要先由總部主管、再由老闆核准。' : '請假由淑德審核、再由老闆核准；核准後班表會自動改成休假（部分時段不會改班表）。'}病假請保留就醫證明，事後交給主管。</div>`;
     if (reqKind === 'ot') {
       const ots = S.myPunches.filter((p) => p.status === '超時').slice(-5).reverse();
       if (ots.length) h += `<div class="h2">最近打卡超時（點一下自動帶入）</div><div class="card">${ots.map((p) => `<button class="slot" style="width:100%" data-otfill="${esc(p.date)}|${esc(p.sched || '')}|${esc(p.time || '')}"><span class="l">${fmtD(p.date)}<small>班表 ${esc(p.sched || '')} 下班・打卡 ${esc(p.time || '')}</small></span><span class="st st-ot">超時 ${p.diffMin} 分</span></button>`).join('')}</div>`;
     }
     return h;
+  }
+  function lkTip(k) {
+    return { personal: '事假：請寫事由', sick: '病假：請上傳就醫證明或收據照片', annual: `特休：剩 ${annualRemain() == null ? '?' : annualRemain()} 天，要整天請`, comp: `補休：剩 ${compBalance()} 小時`, other: '婚假、喪假、公假、生理假等，請在事由寫清楚，有證明請上傳' }[k];
   }
   function annualRemain() {
     const t = today0(), hire = parseIso(S.profile && S.profile.hireDate);
@@ -562,6 +569,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if (d2 < d1) return say('結束日期不能比開始日期早');
       if ((lk === 'personal' || lk === 'other') && !base.reason) return say('請寫請假事由');
       r = Object.assign(base, { kind: 'leave', leaveKind: lk, dateFrom: isoOf(d1), dateTo: isoOf(d2), partial: part, need: needOf('leave') });
+      if (reqProof) r.proof = reqProof;
       if (part) {
         const a = toMin(v('rqT1')), b = toMin(v('rqT2'));
         if (a == null || b == null || b <= a) return say('請填正確的請假時間');
@@ -580,7 +588,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if (lk === 'comp' && r.hours > compBalance()) return say(`補休只剩 ${compBalance()} 小時，這次要 ${r.hours} 小時`);
     }
     reqBusy = true; render();
-    window.saveReq(r).then(() => { reqBusy = false; reqPrefill = null; reqMsg = ''; tab = 'mine'; window.scrollTo(0, 0); render(); toast('✅ 已送出，等主管審核'); })
+    window.saveReq(r).then(() => { reqBusy = false; reqPrefill = null; reqMsg = ''; reqProof = null; reqLk = 'personal'; tab = 'mine'; window.scrollTo(0, 0); render(); toast('✅ 已送出，等主管審核'); })
       .catch(() => { reqBusy = false; reqMsg = '❌ 送出失敗，請檢查網路再試一次'; reqMsgCls = 'bad'; render(); });
   }
   function toast(m) { const t = document.createElement('div'); t.textContent = m; t.style.cssText = 'position:fixed;left:50%;top:90px;transform:translateX(-50%);background:#12372a;color:#fff;padding:12px 20px;border-radius:14px;font-size:18px;font-weight:800;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.25)'; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
@@ -774,6 +782,22 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       punchMsgCls = 'bad'; render();
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   }
+  function pickImage(cb) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const img = new Image(), url = URL.createObjectURL(f);
+      img.onload = () => {
+        const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        cb(c.toDataURL('image/jpeg', 0.65));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); toast('這個檔案打不開，請改選照片'); };
+      img.src = url;
+    };
+    inp.click();
+  }
   function pickPhoto() {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
     inp.onchange = () => {
@@ -826,14 +850,25 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.lv) return tapLeave(b.dataset.lv);
-    if (b.dataset.req) { reqKind = b.dataset.req; reqMsg = ''; reqPrefill = null; tab = 'req'; window.scrollTo(0, 0); return render(); }
+    if (b.dataset.req) { reqKind = b.dataset.req; reqMsg = ''; reqPrefill = null; reqProof = null; reqLk = 'personal'; tab = 'req'; window.scrollTo(0, 0); return render(); }
     if (b.dataset.lk) {
       b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-      const tips = { personal: '事假：請寫事由', sick: '病假：請保留就醫證明', annual: `特休：剩 ${annualRemain() == null ? '?' : annualRemain()} 天，要整天請`, comp: `補休：剩 ${compBalance()} 小時`, other: '婚假、喪假、公假、生理假等，請在事由寫清楚' };
-      $('lkTip').textContent = tips[b.dataset.lk]; return;
+      reqLk = b.dataset.lk; $('lkTip').textContent = lkTip(reqLk); return;
     }
     if (b.dataset.otfill) { const [d, a, z] = b.dataset.otfill.split('|'); reqPrefill = { date: d, from: a, to: z }; return render(); }
     if (b.id === 'rqSend') return sendReq();
+    if (b.id === 'rqProofBtn') {
+      const keep = {}; ['rqFrom', 'rqTo', 'rqT1', 'rqT2', 'rqWhy'].forEach((id) => { keep[id] = $(id) && $(id).value; }); const part = $('rqPart') && $('rqPart').checked;
+      return pickImage((data) => {
+        reqProof = data; render();
+        Object.keys(keep).forEach((id) => { if ($(id) && keep[id] != null) $(id).value = keep[id]; });
+        if (part) { $('rqPart').checked = true; $('rf').dataset.part = 'yes'; }
+      });
+    }
+    if (b.dataset.proofReq) {
+      const r = S.myReqs.find((x) => x.id === b.dataset.proofReq);
+      return pickImage((data) => window.updateReq(r, { proof: data, proofAt: new Date().toISOString() }).then(() => toast('✅ 證明已上傳')).catch(() => toast('❌ 上傳失敗，請再試一次')));
+    }
     if (b.dataset.cancelReq) { if (confirm('確定要取消這筆申請嗎？')) window.updateReq(S.myReqs.find((x) => x.id === b.dataset.cancelReq), { status: 'cancelled' }); return; }
     if (b.dataset.okReq) return decide(b.dataset.okReq, true);
     if (b.dataset.noReq) return decide(b.dataset.noReq, false);
