@@ -113,6 +113,21 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 .loading{text-align:center;color:var(--mu);padding:60px 0}
 .err{background:#fde4e1;color:#a8322a;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:700}
 .link{color:var(--brand);font-weight:800;text-decoration:underline}
+.ann{border-left:6px solid var(--brand)}
+.ann.c-優惠活動{border-left-color:#e2832b;background:#fff8ef}
+.ann.c-提醒{border-left-color:#d64545}
+.ann .tag{display:inline-block;font-size:14px;font-weight:800;padding:2px 10px;border-radius:999px;background:#e3efe8;color:var(--brand);margin-right:6px}
+.ann.c-優惠活動 .tag{background:#fde3c6;color:#a4540f}
+.ann.c-提醒 .tag{background:#fde4e1;color:#b03030}
+.ann .tt{font-size:19px;font-weight:800}
+.ann p{margin:6px 0 0;white-space:pre-wrap;font-size:17px}
+.ann .dt{font-size:14px;color:var(--mu);margin-top:6px}
+.orders{display:flex;align-items:center;gap:12px;border-radius:14px;padding:12px 14px;margin-top:10px;font-weight:700}
+.orders b{font-size:28px;line-height:1}
+.orders .msg{font-size:16px;line-height:1.35}
+.o-normal{background:#e4f3ea;color:#1f6b45}
+.o-mid{background:#fff1cc;color:#8a5a00}
+.o-high{background:#fde0dc;color:#a8261b}
 </style>
 </head>
 <body>
@@ -142,7 +157,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], ready: { emps: false, shifts: false }, err: '' };
+  const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
+  const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
   let me = localStorage.getItem('tsn_preview_me') || '';
 
@@ -169,6 +186,21 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return g.length ? g.map((x) => segHtml(x)).join('') : `<div class="none">上班（時間未填）</div>`;
   }
   const eventHtml = (d) => S.events[keyOf(d)] ? `<div class="event">📌 ${esc(S.events[keyOf(d)])}</div>` : '';
+  // 訂單份數與提早上班建議（沿用內網規則：30 份以上提早 30 分鐘、60 份以上提早 1 小時）
+  function ordersHtml(d, loc) {
+    const iso = isoOf(d);
+    const list = S.orders.filter((o) => o.date === iso && (!loc || loc === '全部' || SITE[o.site] === loc));
+    const qty = list.reduce((a, o) => a + (Number(o.qty) || 0), 0);
+    if (!list.length) return `<div class="orders o-normal"><b>0</b><div class="msg">份預訂單<br>單量正常，照班表上班</div></div>`;
+    const lv = qty >= 60 ? ['o-high', '🔴 大單！內場建議提早 1 小時（08:30）上班'] : qty >= 30 ? ['o-mid', '⚠️ 單量偏多，內場建議提早 30 分鐘（09:00）上班'] : ['o-normal', '🟢 單量正常，照班表上班'];
+    return `<div class="orders ${lv[0]}"><b>${qty}</b><div class="msg">份預訂單（${list.length} 筆）<br>${lv[1]}</div></div>`;
+  }
+  function annHtml(max) {
+    const t = isoOf(today0());
+    const list = S.anns.filter((a) => !a.until || a.until >= t).slice(0, max || 99);
+    if (!list.length) return '';
+    return `<div class="h2">📢 公告・優惠活動</div>` + list.map((a) => `<div class="card ann c-${esc(a.cat || '公告')}"><span class="tag">${esc(a.cat || '公告')}</span><span class="tt">${esc(a.title)}</span><p>${esc(a.body)}</p><div class="dt">${esc(a.date || '')}${a.until ? '・到 ' + esc(a.until) : ''}${a.by ? '・' + esc(a.by) : ''}</div></div>`).join('');
+  }
 
   function viewToday() {
     const t = today0(), tm = addDays(t, 1);
@@ -177,9 +209,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (s && s.leaveType && s.leaveType !== 'work') lead = '今天休息，好好放鬆 🌴';
     return `<div class="big-date">${t.getMonth() + 1}月${t.getDate()}日（${W[t.getDay()]}）</div>
       <div class="sub" style="margin:0 4px">${esc(nameOf(me))}，${lead}</div>
-      <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}</div>
+      <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
+      ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
-      <div class="card">${dayBlock(tm)}${eventHtml(tm)}</div>
+      <div class="card">${dayBlock(tm)}${eventHtml(tm)}${ordersHtml(tm)}</div>
       <button class="card" style="width:100%;text-align:left" data-go="shop"><b style="font-size:18px">👥 看今天全店誰上班 ›</b></button>`;
   }
 
@@ -228,7 +261,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const am = work.filter((w) => w.g.some((g) => toMin(g.a) < 14 * 60)).length;
     const pm = work.filter((w) => w.g.some((g) => toMin(g.b) > 16 * 60)).length;
 
-    h += `<div class="big-date" style="font-size:22px">${shopDay.getMonth() + 1}月${shopDay.getDate()}日（${W[shopDay.getDay()]}）${shopLoc === '全部' ? '' : '・' + shopLoc}</div>${eventHtml(shopDay)}`;
+    h += `<div class="big-date" style="font-size:22px">${shopDay.getMonth() + 1}月${shopDay.getDate()}日（${W[shopDay.getDay()]}）${shopLoc === '全部' ? '' : '・' + shopLoc}</div>${eventHtml(shopDay)}${ordersHtml(shopDay, shopLoc)}`;
     h += `<div class="count" style="margin-top:10px"><div><b>${work.length}</b><span>上班</span></div><div><b>${am}</b><span>早上</span></div><div><b>${pm}</b><span>晚上</span></div><div><b>${offs.length}</b><span>休假</span></div></div>`;
     if (offs.length) h += `<div class="card"><b>🌴 今天休假</b><div class="offs">${offs.map((s) => `<span class="lv-${esc(s.leaveType)}">${esc(nameOf(s.empId))}<small>${esc(LV[s.leaveType] || '休假')}</small></span>`).join('')}</div></div>`;
     if (!work.length) return h + `<div class="none">這天沒有人排班</div>`;
@@ -242,7 +275,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       const e = S.emps[s.empId];
       h += `<div class="card person ${s.empId === me ? 'me' : ''}"><div class="row1"><span class="nm">${esc(e.name)}</span><span class="rl">${esc(e.role || '')}${s.empId === me ? '・我' : ''}</span></div>
         <div class="times">${g.map((x) => `<div>${esc(x.a)}–${esc(x.b)}<small class="${locClass(x.loc)}" style="background:none">${esc(x.loc)}${x.st ? '・' + esc(x.st) : ''}</small></div>`).join('')}</div>
-        <div class="bar" style="--hw:${hw}%">${g.map((x) => `<i class="${locClass(x.loc)}" style="left:${pct(toMin(x.a))}%;width:${pct(toMin(x.b)) - pct(toMin(x.a))}%">${esc(x.st || x.loc)}</i>`).join('')}${isToday && nowM > lo && nowM < hi ? `<span class="now" style="left:${pct(nowM)}%"></span>` : ''}</div></div>`;
+        <div class="bar" style="--hw:${hw}%">${g.map((x) => `<i class="${locClass(x.loc)}" style="left:${pct(toMin(x.a))}%;width:${pct(toMin(x.b)) - pct(toMin(x.a))}%">${esc(String(x.st || x.loc).split(/[（(]/)[0])}</i>`).join('')}${isToday && nowM > lo && nowM < hi ? `<span class="now" style="left:${pct(nowM)}%"></span>` : ''}</div></div>`;
     });
     return h;
   }
@@ -294,7 +327,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   if (window.TSN_DEMO_DATA) { // 測試用：直接帶入資料
     const D = window.TSN_DEMO_DATA;
     D.employees.forEach((e) => { S.emps[e.id] = e; });
-    setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; });
+    setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; }); S.anns = D.anns || []; S.orders = D.orders || [];
     S.ready.emps = S.ready.shifts = true; render(); return;
   }
   try {
@@ -310,6 +343,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         S.emps = {}; snap.docs.forEach((d) => { const e = { id: d.id, ...d.data() }; if (!e.base || e.base === '0931907011') S.emps[e.id] = e; });
         S.ready.emps = true; render();
       }, fail);
+      db.collection('tsn_announcements').orderBy('ts', 'desc').limit(20).onSnapshot((snap) => {
+        S.anns = snap.docs.map((d) => d.data()); render();
+      }, () => {});
+      const t0 = today0();
+      db.collection('tsn_orders').where('date', '>=', isoOf(addDays(t0, -1))).where('date', '<=', isoOf(addDays(t0, 14))).onSnapshot((snap) => {
+        S.orders = snap.docs.map((d) => { const o = d.data(); return { date: o.date, qty: o.qty, site: o.site }; }); render();
+      }, () => {});
       const t = today0(), pfx = [t, new Date(t.getFullYear(), t.getMonth() + 1, 1)].map((d) => `${d.getFullYear()}_${d.getMonth() + 1}_`);
       let loaded = 0;
       pfx.forEach((p) => {
