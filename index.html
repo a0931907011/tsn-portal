@@ -5100,12 +5100,13 @@
     if (window.firebase && firebase.auth) {
       try {
         const legacyConfig = {
-          apiKey: "AIzaSyBY_L6oa0czZvDhvt55XSDGu9Ieu1OIhic",
-          authDomain: "planning-with-ai-b050b.firebaseapp.com",
-          projectId: "planning-with-ai-b050b",
-          storageBucket: "planning-with-ai-b050b.firebasestorage.app",
-          messagingSenderId: "45992279690",
-          appId: "1:45992279690:web:5b2881d834bb1c2b52b773"
+          // 排班系統（tsn-app）已改存到內網同一個雲端（tsn-portal）
+          apiKey: "AIzaSyDvN7tb5j2gB8rWpDcRDDN2LYntqe7-lso",
+          authDomain: "tsn-portal-37189.firebaseapp.com",
+          projectId: "tsn-portal-37189",
+          storageBucket: "tsn-portal-37189.firebasestorage.app",
+          messagingSenderId: "329107362339",
+          appId: "1:329107362339:web:86b9eecac2c85af8235796"
         };
         const legacyApp = firebase.apps.find(a => a.name === 'tsnAppLegacy') || firebase.initializeApp(legacyConfig, 'tsnAppLegacy');
         const legacyAuth = legacyApp.auth();
@@ -5188,7 +5189,7 @@
           });
 
           // Build todayShifts for today's date
-          const todayIso = now.toISOString().slice(0, 10);
+          const todayIso = now.toLocaleDateString('sv'); // 台灣本地日期（toISOString 是 UTC，早上 8 點前會變成前一天）
           const todayRecs = rawShifts.filter(s => normDateKeyLive(s.key) === todayIso);
           if (todayRecs.length > 0) {
             const liveToday = [];
@@ -5333,21 +5334,28 @@
             if (state.tsnAppShifts.length > 0) applyLegacyShiftsToState(state.tsnAppShifts);
           }, () => {});
 
-          colRef('shifts').onSnapshot((snap) => {
-            const list = snap.docs
+          // 只讀「這個月」和「下個月」的班表，節省雲端免費讀取額度
+          // 班表日期格式為 YYYY_M_D（月份不補 0），用前綴範圍查詢
+          const ymPrefix = (d) => `${d.getFullYear()}_${d.getMonth() + 1}_`;
+          const nowForShifts = new Date();
+          const shiftPrefixes = [ymPrefix(nowForShifts), ymPrefix(new Date(nowForShifts.getFullYear(), nowForShifts.getMonth() + 1, 1))];
+          const shiftsByPrefix = {};
+          shiftPrefixes.forEach((pf) => colRef('shifts').where('key', '>=', pf).where('key', '<', pf + '\uf8ff').onSnapshot((snap) => {
+            shiftsByPrefix[pf] = snap.docs
               .map(d => ({ id: d.id, ...d.data() }))
               .filter(s => !s.base || s.base === LEGACY_BASE);
+            const list = [].concat(...Object.values(shiftsByPrefix));
             if (list.length > 0) {
               state.tsnAppLive.sourceLabel = '已即時連線 tsn-app 雲端';
               applyLegacyShiftsToState(list);
             } else {
-              state.tsnAppLive.errorMsg = `舊雲端班表 0 筆 (總計 ${snap.docs.length} 筆)，請點「⚡ 抓本機班表」`;
+              state.tsnAppLive.errorMsg = '雲端尚無本月班表，請在排班系統開啟一次以上傳班表';
               if (state.activeDeptId === 'hr') renderPhone();
             }
           }, (err) => {
-            state.tsnAppLive.errorMsg = `舊雲端讀取受限 (${err && err.code ? err.code : 'permission'})，請點「⚡ 抓本機班表」`;
+            state.tsnAppLive.errorMsg = `雲端班表讀取受限 (${err && err.code ? err.code : 'permission'})，請點「⚡ 抓本機班表」`;
             if (state.activeDeptId === 'hr') renderPhone();
-          });
+          }));
         });
       } catch (_) {}
     }
