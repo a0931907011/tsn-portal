@@ -198,6 +198,28 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 .rq .acts button.no{background:#fff;color:#b03030;border:2px solid #e8b4ae}
 .rq .acts button.cx{background:#fff;color:var(--mu);border:2px solid var(--bd)}
 .st-rej{background:#fde4e1;color:#b03030}
+/* 年度計畫甘特圖 */
+.yr{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+.yr .nav2{display:flex;align-items:center;gap:6px}
+.yr .nav2 button{width:44px;height:44px;border-radius:12px;background:#fff;border:2px solid var(--bd);font-size:22px;font-weight:800}
+.yr b{font-size:26px}
+.addp{background:var(--brand);color:#fff;border-radius:12px;padding:10px 14px;font-size:17px;font-weight:800}
+.mhead{position:sticky;z-index:5;background:var(--bg);display:grid;grid-template-columns:repeat(12,1fr);font-size:13px;font-weight:800;color:var(--mu);text-align:center;padding:6px 0;border-bottom:2px solid var(--bd)}
+.mhead .cur{color:#d63a2f}
+.dept{font-size:16px;font-weight:800;margin:16px 2px 6px;display:flex;align-items:center;gap:8px}
+.dept i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.pl{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.pl .pt{font-size:17px;font-weight:800;line-height:1.3}
+.pl .pt small{display:block;font-size:13px;color:var(--mu);font-weight:700;margin-top:2px}
+.track{position:relative;height:22px;margin-top:8px;border-radius:6px;background-color:#f5f2ec;background-image:linear-gradient(to right,#e3ddd2 1px,transparent 1px);background-size:calc(100% / 12) 100%}
+.track .gbar{position:absolute;top:3px;bottom:3px;border-radius:5px;opacity:.35;min-width:6px}
+.track .gfill{position:absolute;top:3px;bottom:3px;border-radius:5px;min-width:3px}
+.track .now{position:absolute;top:-4px;bottom:-4px;width:2px;background:#d63a2f}
+.pdet{background:#faf8f4;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:16px;line-height:1.55}
+.pdet .acts{display:flex;gap:8px;margin-top:10px}
+.pdet .acts span{flex:1;text-align:center;padding:10px;border-radius:12px;font-weight:800;background:#fff;border:2px solid var(--bd)}
+.pdet .acts span.del{color:#b03030;border-color:#e8b4ae}
+.prog{display:inline-block;font-size:13px;font-weight:800;padding:1px 8px;border-radius:999px;background:#eef4f1;color:var(--brand);margin-left:6px}
 .rq img{max-width:100%;max-height:220px;border-radius:10px;margin-top:8px;display:block}
 .ph{width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:#f1eee8;margin:10px 0}
 </style>
@@ -230,7 +252,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -292,6 +314,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
       <div class="card">${dayBlock(tm)}${eventHtml(tm)}${ordersHtml(tm)}</div>
+      ${planTodayHtml()}
       <button class="card" style="width:100%;text-align:left" data-go="shop"><b style="font-size:18px">👥 看今天全店誰上班 ›</b></button>`;
   }
 
@@ -605,6 +628,77 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (note !== null) go(note);
   }
 
+  // ---------- 年度計畫甘特圖 ----------
+  const DEPTS = [['all', '全公司', '#12372a'], ['hr', '人事', '#1d7a4a'], ['mkt', '行銷', '#d4572a'], ['fin', '財務', '#1d6fd1'], ['tech', '技術', '#b8860b'], ['audit', '審核', '#6b35b8'], ['pr', '公關', '#d63a8a'], ['boss', '主管', '#4a4a4a']];
+  const deptOf = (id) => DEPTS.find((d) => d[0] === id) || DEPTS[0];
+  let planYear = today0().getFullYear(), planOpen = '', planEdit = null;
+  const canPlan = () => myLevel() >= 5;
+  const md = (iso) => { const d = parseIso(iso); return d ? `${d.getMonth() + 1}/${d.getDate()}` : ''; };
+  function plansIn(y) {
+    const a = new Date(y, 0, 1), b = new Date(y, 11, 31);
+    return S.plans.filter((p) => { const s1 = parseIso(p.start), e1 = parseIso(p.end); return s1 && e1 && s1 <= b && e1 >= a; })
+      .sort((x, y2) => (x.start || '').localeCompare(y2.start || ''));
+  }
+  function planTodayHtml() {
+    const t = today0(), now = plansIn(t.getFullYear()).filter((p) => parseIso(p.start) <= t && parseIso(p.end) >= t);
+    const soon = plansIn(t.getFullYear()).filter((p) => { const s1 = parseIso(p.start); return s1 > t && s1 <= addDays(t, 30); });
+    if (!now.length && !soon.length && !canPlan()) return `<button class="card" style="width:100%;text-align:left" data-go="plan"><b style="font-size:18px">📊 ${t.getFullYear()} 年度計畫 ›</b></button>`;
+    return `<button class="card" style="width:100%;text-align:left" data-go="plan"><b style="font-size:18px">📊 年度計畫：進行中 ${now.length} 項 ›</b>
+      ${now.slice(0, 3).map((p) => `<div class="sub" style="font-size:16px;margin-top:6px">▸ ${esc(p.title)}（到 ${md(p.end)}）</div>`).join('')}
+      ${soon.slice(0, 2).map((p) => `<div class="sub" style="font-size:16px;margin-top:6px">🔜 ${md(p.start)} 開始：${esc(p.title)}</div>`).join('')}</button>`;
+  }
+  function viewPlan() {
+    if (planEdit) return viewPlanEdit();
+    const y = planYear, t = today0(), list = plansIn(y), a = new Date(y, 0, 1), days = (new Date(y + 1, 0, 1) - a) / 864e5;
+    const pos = (d) => Math.max(0, Math.min(100, ((d - a) / 864e5) / days * 100));
+    const nowX = t.getFullYear() === y ? pos(t) : null;
+    let h = `<div class="yr"><div class="nav2"><button data-py="-1">‹</button><b>${y} 年度計畫</b><button data-py="1">›</button></div>${canPlan() ? '<button class="addp" data-padd="1">＋新增</button>' : ''}</div>`;
+    h += `<div class="mhead">${[...Array(12)].map((_, i) => `<span class="${t.getFullYear() === y && t.getMonth() === i ? 'cur' : ''}">${i + 1}月</span>`).join('')}</div>`;
+    if (!list.length) h += `<div class="card sub" style="margin-top:12px;font-size:17px">${y} 年還沒有計畫。${canPlan() ? '按右上角「＋新增」，把年度目標放進來。' : '老闆排好後會出現在這裡。'}</div>`;
+    DEPTS.forEach(([id, name, color]) => {
+      const ps = list.filter((p) => (p.dept || 'all') === id); if (!ps.length) return;
+      h += `<div class="dept"><i style="background:${color}"></i>${name}</div>`;
+      ps.forEach((p) => {
+        const s1 = parseIso(p.start), e1 = addDays(parseIso(p.end), 1), x = pos(s1), w = Math.max(0.8, pos(e1) - x), pr = Math.max(0, Math.min(100, +p.progress || 0));
+        const done = pr >= 100 ? ' ✅' : '';
+        h += `<button class="pl" data-plan="${esc(p.id)}"><div class="pt">${esc(p.title)}${done}<small>${md(p.start)} – ${md(p.end)}${p.owner ? '・' + esc(p.owner) : ''}<span class="prog">${pr}%</span></small></div>
+          <div class="track"><div class="gbar" style="left:${x}%;width:${w}%;background:${color}"></div><div class="gfill" style="left:${x}%;width:${w * pr / 100}%;background:${color}"></div>${nowX != null ? `<div class="now" style="left:${nowX}%"></div>` : ''}</div>`;
+        if (planOpen === p.id) {
+          h += `<div class="pdet">${p.goal ? '🎯 ' + esc(p.goal).replace(/\n/g, '<br>') : '<span class="sub">（沒有填說明）</span>'}
+            <div class="sub" style="margin-top:6px">${esc(p.start)} ～ ${esc(p.end)}・進度 ${pr}%${p.by ? '・' + esc(p.by) + ' 更新' : ''}</div>
+            ${canPlan() ? `<div class="acts"><span data-pedit="${esc(p.id)}">✏️ 修改／更新進度</span><span class="del" data-pdel="${esc(p.id)}">刪除</span></div>` : ''}</div>`;
+        }
+        h += `</button>`;
+      });
+    });
+    h += `<div class="card sub" style="margin-top:12px">紅線是今天。顏色深的部分是已完成的進度。點一項可以看詳細目標。</div>`;
+    return h;
+  }
+  function viewPlanEdit() {
+    const p = planEdit, y = planYear;
+    return `<button class="sub" data-pcancel="1" style="font-size:17px;font-weight:800;margin:4px">‹ 回年度計畫</button>
+      <div class="big-date" style="font-size:24px">${p.id ? '修改計畫' : '新增計畫'}</div>
+      <div class="card">
+        <div class="fld" style="margin-top:0"><label>計畫名稱</label><input id="pTitle" maxlength="40" value="${esc(p.title || '')}" placeholder="例如：六甲店重新裝潢、母親節套餐"></div>
+        <div class="fld"><label>部門</label><select id="pDept">${DEPTS.map(([id, n]) => `<option value="${id}" ${(p.dept || 'all') === id ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="fld"><label>期間</label><div class="row"><input type="date" id="pStart" value="${esc(p.start || y + '-01-01')}"><span>到</span><input type="date" id="pEnd" value="${esc(p.end || y + '-01-31')}"></div></div>
+        <div class="fld"><label>目標／說明</label><textarea id="pGoal" rows="4" placeholder="例如：營業額成長 10%、完成 3 位新人訓練">${esc(p.goal || '')}</textarea></div>
+        <div class="fld"><label>負責人</label><input id="pOwner" maxlength="20" value="${esc(p.owner || '')}" placeholder="例如：淑德"></div>
+        <div class="fld"><label>目前進度</label><select id="pProg">${[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => `<option value="${n}" ${(+p.progress || 0) === n ? 'selected' : ''}>${n}%${n === 100 ? '（完成）' : ''}</option>`).join('')}</select></div>
+        <div id="pMsg" class="pmsg bad"></div>
+        <button class="mbtn" id="pSave">儲存</button><button class="mbtn gray" data-pcancel="1">取消</button>
+      </div>`;
+  }
+  function savePlanForm() {
+    const v = (id) => ($(id).value || '').trim(), say = (m) => { $('pMsg').textContent = m; };
+    const d = { title: v('pTitle'), dept: v('pDept'), start: v('pStart'), end: v('pEnd'), goal: v('pGoal'), owner: v('pOwner'), progress: +v('pProg') };
+    if (!d.title) return say('請填計畫名稱');
+    if (!parseIso(d.start) || !parseIso(d.end)) return say('請選開始和結束日期');
+    if (d.end < d.start) return say('結束日期不能比開始早');
+    Object.assign(d, { year: +d.start.slice(0, 4), by: nameOf(me), ts: Date.now() });
+    askPin(() => window.savePlan(planEdit.id, d).then(() => { planYear = d.year; planEdit = null; planOpen = ''; render(); toast('✅ 已儲存'); }).catch(() => say('❌ 沒有存進去，請再試一次')));
+  }
+
   function viewShop() {
     const t = today0();
     let h = `<div class="strip" id="strip">`;
@@ -838,10 +932,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || (tab === 'req' && b.dataset.tab === 'mine')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || (tab === 'req' && b.dataset.tab === 'mine') || (tab === 'plan' && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
+    const mh = document.querySelector('.mhead'); if (mh) mh.style.top = document.querySelector('.top').offsetHeight + 'px';
   }
 
   document.addEventListener('change', (e) => {
@@ -850,6 +945,16 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.lv) return tapLeave(b.dataset.lv);
+    if (b.dataset.py) { planYear += +b.dataset.py; planOpen = ''; return render(); }
+    if (b.dataset.padd) { planEdit = {}; window.scrollTo(0, 0); return render(); }
+    if (b.dataset.pcancel) { planEdit = null; return render(); }
+    if (b.id === 'pSave') return savePlanForm();
+    if (b.dataset.plan) {
+      const sub = e.target.closest('[data-pedit],[data-pdel]');
+      if (sub && sub.dataset.pedit) { planEdit = Object.assign({}, S.plans.find((x) => x.id === sub.dataset.pedit)); window.scrollTo(0, 0); return render(); }
+      if (sub && sub.dataset.pdel) { const p = S.plans.find((x) => x.id === sub.dataset.pdel); if (p && confirm(`確定要刪除「${p.title}」嗎？`)) askPin(() => window.deletePlan(p.id).then(() => toast('已刪除'))); return; }
+      planOpen = planOpen === b.dataset.plan ? '' : b.dataset.plan; return render();
+    }
     if (b.dataset.req) { reqKind = b.dataset.req; reqMsg = ''; reqPrefill = null; reqProof = null; reqLk = 'personal'; tab = 'req'; window.scrollTo(0, 0); return render(); }
     if (b.dataset.lk) {
       b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
@@ -879,7 +984,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.id === 'meBtn') { me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
-    if (b.dataset.go) { tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
@@ -903,6 +1008,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     window.loadMine = () => { S.profile = (D.profiles || {})[me] || null; S.myAnnual = D.shifts.filter((x) => x.empId === me && x.leaveType === 'annual'); };
     window.leaveRequest = (k) => { const r = leaveDoc(k); (S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me)).push(r); return Promise.resolve(); };
     window.leaveCancel = (k) => { S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me); return Promise.resolve(); };
+    S.plans = (D.plans || []).slice();
+    window.savePlan = (id, d) => { if (id) Object.assign(S.plans.find((x) => x.id === id), d); else S.plans.push(Object.assign({ id: 'p' + Date.now() }, d)); return Promise.resolve(); };
+    window.deletePlan = (id) => { S.plans = S.plans.filter((x) => x.id !== id); render(); return Promise.resolve(); };
     let REQS = (D.reqs || []).slice(); let PH = (D.photoPunches || []).slice();
     const syncReqs = () => { S.myReqs = REQS.filter((r) => r.empId === me); S.pend = REQS.filter((r) => r.status === 'pending'); S.photoPunches = PH; render(); };
     const oldLoad = window.loadMine; window.loadMine = () => { oldLoad(); syncReqs(); };
@@ -946,6 +1054,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
           unsubMine.push(db.collection('tsn_punches').where('reviewed', '==', false).onSnapshot((snap) => { S.photoPunches = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         } else { S.pend = []; S.photoPunches = []; }
       };
+      db.collection('tsn_plans').onSnapshot((snap) => { S.plans = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+      window.savePlan = (id, d) => id ? db.collection('tsn_plans').doc(id).set(d, { merge: true }) : db.collection('tsn_plans').add(d);
+      window.deletePlan = (id) => db.collection('tsn_plans').doc(id).delete();
       window.saveReq = (r) => db.collection('tsn_requests').add(Object.assign({}, r, { serverTs: FV.serverTimestamp() }));
       window.reviewPhoto = (id, u) => db.collection('tsn_punches').doc(id).set(u, { merge: true });
       // 核准請假（整天）時，同步把班表改成休假
