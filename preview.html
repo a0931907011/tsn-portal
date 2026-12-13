@@ -219,6 +219,21 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 .pdet .acts{display:flex;gap:8px;margin-top:10px}
 .pdet .acts span{flex:1;text-align:center;padding:10px;border-radius:12px;font-weight:800;background:#fff;border:2px solid var(--bd)}
 .pdet .acts span.del{color:#b03030;border-color:#e8b4ae}
+.hero{font-size:44px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.hero small{font-size:20px;color:var(--mu);font-weight:700}
+.cols{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:10px;border-bottom:1px solid #d8d2c7}
+.cols button{flex:1;height:100%;display:flex;align-items:flex-end;padding:0;min-width:0;background:none}
+.cols button i{display:block;width:100%;background:#9fc3b3;border-radius:4px 4px 0 0;min-height:2px}
+.cols button.on i{background:var(--brand)}
+.cols button.empty i{background:transparent}
+.cdays{display:flex;gap:2px;font-size:11px;color:var(--mu);font-weight:700;margin-top:3px}
+.cdays span{flex:1;text-align:center;min-width:0}
+.hb{margin-top:10px}
+.hb .lb{display:flex;justify-content:space-between;font-size:16px;font-weight:700}
+.hb .lb b{font-variant-numeric:tabular-nums}
+.hb .tr{height:12px;background:#f1eee8;border-radius:6px;margin-top:4px;overflow:hidden}
+.hb .tr i{display:block;height:100%;background:var(--brand);border-radius:0 6px 6px 0}
+.imp{background:#b8860b;color:#fff;border-radius:12px;padding:10px 14px;font-size:16px;font-weight:800}
 .prog{display:inline-block;font-size:13px;font-weight:800;padding:1px 8px;border-radius:999px;background:#eef4f1;color:var(--brand);margin-left:6px}
 .rq img{max-width:100%;max-height:220px;border-radius:10px;margin-top:8px;display:block}
 .ph{width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:#f1eee8;margin:10px 0}
@@ -252,7 +267,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -314,6 +329,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
       <div class="card">${dayBlock(tm)}${eventHtml(tm)}${ordersHtml(tm)}</div>
+      ${APPROVERS[me] ? salesCardHtml() : ''}
       ${planTodayHtml()}
       <button class="card" style="width:100%;text-align:left" data-go="shop"><b style="font-size:18px">👥 看今天全店誰上班 ›</b></button>`;
   }
@@ -699,6 +715,128 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     askPin(() => window.savePlan(planEdit.id, d).then(() => { planYear = d.year; planEdit = null; planOpen = ''; render(); toast('✅ 已儲存'); }).catch(() => say('❌ 沒有存進去，請再試一次')));
   }
 
+  // ---------- 肚肚營業額 ----------
+  const money = (n) => Math.round(n || 0).toLocaleString('en-US');
+  const PAY = [['cash', '現金'], ['card', '信用卡'], ['linepay', 'LinePay'], ['twpay', '台灣PAY'], ['uber', 'UberEats'], ['panda', 'foodpanda'], ['dudoOnline', '肚肚線上金流'], ['transfer', '匯款'], ['voucher', '現金券'], ['coupon', '抵用券'], ['prepaid', '預收訂金'], ['deposit', '訂金']];
+  const CH = [['dineIn', '內用'], ['takeout', '外帶'], ['delivery', '外送'], ['pickup', '自取']];
+  let salesMonth = null, salesDay = '', salesMsg = '';
+  function dayTotals(iso) {
+    const list = Object.values(S.sales).filter((r) => r.date === iso); if (!list.length) return null;
+    const t = { date: iso, n: 0 };
+    list.forEach((r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'number' && k !== 'ts') t[k] = (t[k] || 0) + r[k]; }); });
+    t.n = CH.reduce((a, [k]) => a + (t[k + 'N'] || 0), 0);
+    return t;
+  }
+  const salesDates = () => [...new Set(Object.values(S.sales).map((r) => r.date))].sort();
+  function salesCardHtml() {
+    const ds = salesDates(), last = ds[ds.length - 1];
+    if (!last) return `<button class="card" style="width:100%;text-align:left" data-go="sales"><b style="font-size:18px">💰 肚肚營業額 ›</b><div class="sub" style="margin-top:4px">還沒有資料，點進去匯入肚肚報表</div></button>`;
+    const t = dayTotals(last);
+    return `<button class="card" style="width:100%;text-align:left" data-go="sales"><span class="sub" style="font-size:16px;font-weight:700">💰 營業額・${fmtD(last)}</span><div class="hero" style="font-size:36px">$${money(t.total)} <small>›</small></div></button>`;
+  }
+  function viewSales() {
+    const ds = salesDates();
+    if (!salesMonth) { const l = parseIso(ds[ds.length - 1]) || today0(); salesMonth = new Date(l.getFullYear(), l.getMonth(), 1); }
+    const y = salesMonth.getFullYear(), m = salesMonth.getMonth(), dim = new Date(y, m + 1, 0).getDate();
+    const days = [...Array(dim)].map((_, i) => dayTotals(isoOf(new Date(y, m, i + 1))));
+    const have = days.filter(Boolean), mTotal = have.reduce((a, d) => a + d.total, 0), max = Math.max(1, ...have.map((d) => d.total));
+    if (!salesDay || !salesDay.startsWith(isoOf(salesMonth).slice(0, 7))) salesDay = have.length ? have[have.length - 1].date : '';
+    let h = `<div class="yr"><div class="nav2"><button data-sm="-1">‹</button><b style="font-size:24px">${y}/${m + 1} 營業額</b><button data-sm="1">›</button></div><button class="imp" id="salesImp">📥 匯入</button></div>`;
+    if (salesMsg) h += `<div class="card">${salesMsg}</div>`;
+    h += `<div class="card"><div class="sub" style="font-size:16px;font-weight:700">本月累計（${have.length} 天有資料）</div><div class="hero">$${money(mTotal)}</div>
+      <div class="sub" style="margin-top:4px">平均每天 $${money(have.length ? mTotal / have.length : 0)}</div>
+      <div class="cols" role="img" aria-label="每日營業額長條圖">${days.map((d, i) => `<button class="${d ? (d.date === salesDay ? 'on' : '') : 'empty'}" ${d ? `data-sd="${d.date}"` : 'disabled'} title="${m + 1}/${i + 1}${d ? ' $' + money(d.total) : ' 無資料'}"><i style="height:${d ? Math.max(2, d.total / max * 100) : 0}%"></i></button>`).join('')}</div>
+      <div class="cdays">${days.map((_, i) => `<span>${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ''}</span>`).join('')}</div>
+      <div class="sub" style="margin-top:6px">點長條看那一天的明細</div></div>`;
+    const t = salesDay && dayTotals(salesDay);
+    if (!t) {
+      h += `<div class="card sub" style="font-size:17px">這個月還沒有資料。<br>到肚肚後台 →「付款方式報表」→ 選一天 → 匯出 CSV，再按右上角「📥 匯入」。一次可以選好幾個檔案。</div>`;
+      return h;
+    }
+    const d = parseIso(salesDay), wk = dayTotals(isoOf(addDays(d, -7)));
+    const diff = wk && wk.total ? Math.round((t.total - wk.total) / wk.total * 100) : null;
+    h += `<div class="h2">${fmtD(salesDay)} 明細</div><div class="card"><div class="hero">$${money(t.total)}</div>
+      <div class="sub" style="margin-top:4px">交易 ${t.n} 筆・平均每筆 $${money(t.n ? t.total / t.n : 0)}${diff != null ? `・比上週${W[d.getDay()]} ${diff >= 0 ? '▲' : '▼'}${Math.abs(diff)}%` : ''}${t.discount ? `・折扣 $${money(t.discount)}` : ''}</div></div>`;
+    const bars = (pairs, withN) => {
+      const rows = pairs.map(([k, n]) => [n, t[k] || 0, withN ? t[k + 'N'] || 0 : null]).filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]);
+      const top = Math.max(1, ...rows.map((r) => r[1]));
+      return rows.map(([n, v, c]) => `<div class="hb"><div class="lb"><span>${n}${c != null ? ` <span class="sub">${c} 筆</span>` : ''}</span><b>$${money(v)} <span class="sub">${Math.round(v / t.total * 100)}%</span></b></div><div class="tr"><i style="width:${v / top * 100}%"></i></div></div>`).join('') || '<div class="sub">沒有資料</div>';
+    };
+    h += `<div class="h2">付款方式</div><div class="card">${bars(PAY)}</div>`;
+    h += `<div class="h2">內用・外帶・外送・自取</div><div class="card">${bars(CH, true)}</div>`;
+    return h;
+  }
+  // CSV 解析（肚肚「付款方式總表」「付款方式彙總表」兩種都可以）
+  function parseCsv(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  const COLS = [
+    ['total', (h) => h === '付款總額' || h === '總計'], ['cash', (h) => h === '現金'], ['card', (h) => h === '信用卡'],
+    ['linepay', (h) => h.startsWith('LinePay')], ['twpay', (h) => h.startsWith('台灣PAY')], ['uber', (h) => h.startsWith('UberEats')],
+    ['panda', (h) => h.startsWith('foodpanda')], ['dudoOnline', (h) => h.startsWith('肚肚線上金流')], ['transfer', (h) => h === '匯款'],
+    ['voucher', (h) => h === '現金卷' || h === '現金券'], ['coupon', (h) => /抵用[卷券]/.test(h)], ['prepaid', (h) => h === '預收訂金'], ['deposit', (h) => h === '訂金'],
+    ['dineIn', (h) => h === '內用'], ['takeout', (h) => h === '外帶'], ['delivery', (h) => h === '外送'], ['pickup', (h) => h === '自取'],
+    ['dineInN', (h) => h === '內用筆數'], ['takeoutN', (h) => h === '外帶筆數'], ['deliveryN', (h) => h === '外送筆數'], ['pickupN', (h) => h === '自取筆數'],
+    ['discount', (h) => h === '折扣'], ['allowance', (h) => h === '折讓']
+  ];
+  function parseDudu(text) {
+    const rows = parseCsv(text.replace(/^﻿/, '')).map((r) => r.map((x) => x.trim()));
+    const dr = rows.find((r) => r[0] === '營業日'); if (!dr) throw new Error('這不是肚肚的付款方式報表');
+    const d1 = (dr[1] || '').slice(0, 10), d2 = (dr[3] || dr[1] || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d1)) throw new Error('看不懂報表的營業日');
+    if (d1 !== d2) throw new Error(`這份是 ${d1}～${d2} 好幾天加在一起，請在肚肚選「單一天」再匯出`);
+    const hi = rows.findIndex((r) => r[0] === '分店名稱' || r[0] === '代碼:店名'); if (hi < 0) throw new Error('找不到表頭');
+    const H = rows[hi].map((h) => h.replace(/\s+/g, ''));
+    const idx = {}; COLS.forEach(([k, f]) => { const i = H.findIndex(f); if (i > 0) idx[k] = i; });
+    const num = (v) => +String(v || '').replace(/,/g, '') || 0, out = {};
+    const take = (code, name, r, cnt) => {
+      const o = out[code] = out[code] || { date: d1, store: code, storeName: name };
+      Object.keys(idx).forEach((k) => { if (!k.endsWith('N')) o[k] = num(r[idx[k]]); });
+      if (cnt) CH.forEach(([k]) => { if (idx[k] != null) o[k + 'N'] = num(cnt[idx[k]]); });
+    };
+    rows.slice(hi + 1).forEach((r, j, all) => {
+      if (!r[0] || r[0] === '總計' || /^Total/i.test(r[0])) return;
+      if (H[0] === '分店名稱') { const o = (take(r[1] || r[0], r[0], r), out[r[1] || r[0]]); CH.forEach(([k]) => { if (idx[k + 'N'] != null) o[k + 'N'] = num(r[idx[k + 'N']]); }); return; }
+      const m = /^([^:]+):(.+):金額$/.exec(r[0]); if (!m) return;
+      const cnt = all.slice(j + 1).find((x) => x[0] === `${m[1]}:${m[2]}:銷售量`);
+      take(m[1], m[2], r, cnt);
+    });
+    const list = Object.values(out); if (!list.length) throw new Error('報表裡沒有分店資料');
+    return list;
+  }
+  function decodeFile(buf) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('big5').decode(buf); }
+  }
+  function importSales() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv'; inp.multiple = true;
+    inp.onchange = async () => {
+      const files = [...(inp.files || [])]; if (!files.length) return;
+      const ok = [], bad = [];
+      for (const f of files) {
+        try {
+          const list = parseDudu(decodeFile(await f.arrayBuffer()));
+          for (const r of list) { await window.saveSales(Object.assign(r, { importedBy: nameOf(me), ts: Date.now(), file: f.name })); ok.push(r); }
+        } catch (e) { bad.push(`${f.name}：${e.message}`); }
+      }
+      if (ok.length) { const last = ok.map((r) => r.date).sort().pop(); salesDay = last; const d = parseIso(last); salesMonth = new Date(d.getFullYear(), d.getMonth(), 1); }
+      const ds = [...new Set(ok.map((r) => r.date))].sort();
+      salesMsg = (ds.length ? `<div class="pmsg good" style="margin:0">✅ 匯入 ${ds.length} 天：${ds.length > 3 ? fmtD(ds[0]) + ' ～ ' + fmtD(ds[ds.length - 1]) : ds.map(fmtD).join('、')}</div>` : '')
+        + bad.map((x) => `<div class="pmsg bad" style="margin:${ds.length ? '8px' : '0'} 0 0">❌ ${esc(x)}</div>`).join('');
+      render();
+    };
+    inp.click();
+  }
+
   function viewShop() {
     const t = today0();
     let h = `<div class="strip" id="strip">`;
@@ -932,8 +1070,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || (tab === 'req' && b.dataset.tab === 'mine') || (tab === 'plan' && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || (tab === 'req' && b.dataset.tab === 'mine') || ((tab === 'plan' || tab === 'sales') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     const mh = document.querySelector('.mhead'); if (mh) mh.style.top = document.querySelector('.top').offsetHeight + 'px';
@@ -945,6 +1083,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.lv) return tapLeave(b.dataset.lv);
+    if (b.dataset.sm) { salesMonth = new Date(salesMonth.getFullYear(), salesMonth.getMonth() + +b.dataset.sm, 1); salesDay = ''; salesMsg = ''; return render(); }
+    if (b.dataset.sd) { salesDay = b.dataset.sd; return render(); }
+    if (b.id === 'salesImp') return askPin(importSales);
     if (b.dataset.py) { planYear += +b.dataset.py; planOpen = ''; return render(); }
     if (b.dataset.padd) { planEdit = {}; window.scrollTo(0, 0); return render(); }
     if (b.dataset.pcancel) { planEdit = null; return render(); }
@@ -984,7 +1125,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.id === 'meBtn') { me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
-    if (b.dataset.go) { if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
@@ -1009,6 +1150,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     window.leaveRequest = (k) => { const r = leaveDoc(k); (S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me)).push(r); return Promise.resolve(); };
     window.leaveCancel = (k) => { S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me); return Promise.resolve(); };
     S.plans = (D.plans || []).slice();
+    (D.sales || []).forEach((r) => { S.sales[r.date + '_' + r.store] = r; });
+    window.saveSales = (r) => { S.sales[r.date + '_' + r.store] = r; return Promise.resolve(); };
     window.savePlan = (id, d) => { if (id) Object.assign(S.plans.find((x) => x.id === id), d); else S.plans.push(Object.assign({ id: 'p' + Date.now() }, d)); return Promise.resolve(); };
     window.deletePlan = (id) => { S.plans = S.plans.filter((x) => x.id !== id); render(); return Promise.resolve(); };
     let REQS = (D.reqs || []).slice(); let PH = (D.photoPunches || []).slice();
@@ -1041,7 +1184,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       db.collection('tsn_config').doc('leave').onSnapshot((d) => { S.cfg = d.exists ? d.data() : {}; render(); }, () => {});
       let unsubMine = [];
       window.loadMine = () => {
-        unsubMine.forEach((u) => u()); unsubMine = []; S.profile = null; S.myAnnual = []; S.myPunches = []; S.myReqs = []; S.pend = []; S.photoPunches = [];
+        unsubMine.forEach((u) => u()); unsubMine = []; S.profile = null; S.myAnnual = []; S.myPunches = []; S.myReqs = []; S.pend = []; S.photoPunches = []; S.sales = {};
         if (!me) return;
         unsubMine.push(db.collection('tsn_emp_profile').doc(me).onSnapshot((d) => { S.profile = d.exists ? d.data() : null; render(); }, () => {}));
         unsubMine.push(col('shifts').where('empId', '==', me).where('leaveType', '==', 'annual').onSnapshot((snap) => { S.myAnnual = snap.docs.map((d) => d.data()); render(); }, () => {}));
@@ -1050,11 +1193,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         }, () => {}));
         unsubMine.push(db.collection('tsn_requests').where('empId', '==', me).onSnapshot((snap) => { S.myReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         if (APPROVERS[me]) {
+          unsubMine.push(db.collection('tsn_sales').where('date', '>=', isoOf(addDays(today0(), -400))).onSnapshot((snap) => { S.sales = {}; snap.docs.forEach((d) => { S.sales[d.id] = d.data(); }); render(); }, () => {}));
           unsubMine.push(db.collection('tsn_requests').where('status', '==', 'pending').onSnapshot((snap) => { S.pend = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
           unsubMine.push(db.collection('tsn_punches').where('reviewed', '==', false).onSnapshot((snap) => { S.photoPunches = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         } else { S.pend = []; S.photoPunches = []; }
       };
       db.collection('tsn_plans').onSnapshot((snap) => { S.plans = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+      window.saveSales = (r) => db.collection('tsn_sales').doc(`${r.date}_${r.store}`).set(r, { merge: true });
       window.savePlan = (id, d) => id ? db.collection('tsn_plans').doc(id).set(d, { merge: true }) : db.collection('tsn_plans').add(d);
       window.deletePlan = (id) => db.collection('tsn_plans').doc(id).delete();
       window.saveReq = (r) => db.collection('tsn_requests').add(Object.assign({}, r, { serverTs: FV.serverTimestamp() }));
