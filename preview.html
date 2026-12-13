@@ -26,12 +26,36 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .top .me{margin-left:auto;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:8px 14px;font-size:16px;font-weight:700}
 .demo{background:#fff6d6;color:#7a5a00;font-size:14px;text-align:center;padding:6px 12px;border-bottom:1px solid #f0dfa0}
 main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;margin:auto}
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
-.nav button{padding:10px 0 12px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px;color:#8a8178;font-weight:600}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{padding:10px 0 12px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px;color:#8a8178;font-weight:600}
 .nav button .ic{font-size:26px;line-height:1}
 .nav button.on{color:var(--brand)}
 .nav button.on .ic{transform:scale(1.08)}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:16px;margin-bottom:12px}
+/* 排休 */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal .wd{text-align:center;font-size:14px;color:var(--mu);font-weight:700;padding:2px 0}
+.cal button{min-height:66px;border-radius:12px;background:#fff;border:2px solid var(--bd);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
+.cal button b{font-size:20px}
+.cal button small{font-size:12px;font-weight:700;color:var(--mu);line-height:1.15}
+.cal button.mine{background:var(--leave-bg);border-color:var(--leave)}
+.cal button.mine small{color:var(--leave)}
+.cal button.full{background:#f3f0eb;opacity:.6}
+.cal button.full small{color:#b03030}
+.cal button.busy{background:#eef4f1}
+.cal button.we b{color:#b03030}
+.cal .blank{min-height:66px}
+.lvbar{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:800}
+.lvbar .n{font-size:30px;color:var(--leave)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mu);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;border:2px solid var(--bd)}
+/* 我的 */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:12px 14px}
+.stat .k{font-size:14px;color:var(--mu);font-weight:700}
+.stat .v{font-size:28px;font-weight:800;line-height:1.2;margin-top:2px}
+.stat .v small{font-size:15px;font-weight:700;color:var(--mu)}
+.stat .x{font-size:13px;color:var(--mu);margin-top:2px}
 .h2{font-size:15px;color:var(--mu);font-weight:700;margin:18px 4px 8px}
 .big-date{font-size:28px;font-weight:800;margin:4px 4px 2px}
 .sub{color:var(--mu);font-size:15px}
@@ -158,12 +182,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   <div><h1>泰膳娘夥伴</h1><div class="who" id="who">新版畫面預覽</div></div>
   <button class="me" id="meBtn" hidden></button>
 </div>
-<div class="demo">🧪 新版畫面試用中：班表只能看；<b>打卡會真的記錄</b></div>
+<div class="demo">🧪 新版畫面試用中：班表只能看；<b>打卡、排休會真的記錄</b></div>
 <main id="main"><div class="loading">班表載入中…</div></main>
 <nav class="nav" id="nav" hidden>
   <button data-tab="today"><span class="ic">🏠</span>今天</button>
-  <button data-tab="mine"><span class="ic">📅</span>我的班</button>
+  <button data-tab="mine"><span class="ic">📅</span>我的</button>
   <button data-tab="shop"><span class="ic">👥</span>全店班表</button>
+  <button data-tab="leave"><span class="ic">🌴</span>排休</button>
   <button data-tab="punch"><span class="ic">📍</span>打卡</button>
 </nav>
 <script>
@@ -179,7 +204,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], cfg: {}, profile: null, myAnnual: [], myPunches: [], ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -240,7 +265,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 
   function viewMine() {
     const t = today0();
-    let h = `<div class="big-date" style="font-size:24px">我的班表</div><div class="sub" style="margin:0 4px 12px">接下來 14 天・${esc(nameOf(me))}</div>`;
+    let h = `<div class="big-date" style="font-size:24px">${esc(nameOf(me))} 的資料</div>${statsHtml()}<div class="h2">接下來 14 天的班</div>`;
     for (let i = 0; i < 14; i++) {
       const d = addDays(t, i), s = myShift(d), we = d.getDay() === 0 || d.getDay() === 6;
       let body;
@@ -250,6 +275,120 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       h += `<div class="card day ${i === 0 ? 'today' : ''} ${we ? 'we' : ''}"><div class="d"><b>${d.getDate()}</b><span>${i === 0 ? '今天' : '週' + W[d.getDay()]}</span></div><div class="body">${body}${eventHtml(d)}</div></div>`;
     }
     return h;
+  }
+
+  // ---------- 年資・特休・加班 ----------
+  const parseIso = (v) => { const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+  const keyDate = (k) => { const m = /^(\d+)_(\d+)_(\d+)$/.exec(k || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+  const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, d.getDate());
+  function monthsBetween(a, b) { let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); if (b.getDate() < a.getDate()) m--; return m; }
+  // 勞基法第 38 條特休天數
+  function annualDays(m) {
+    if (m < 6) return 0; if (m < 12) return 3;
+    const y = Math.floor(m / 12);
+    if (y < 2) return 7; if (y < 3) return 10; if (y < 5) return 14; if (y < 10) return 15;
+    return Math.min(30, 15 + (y - 9));
+  }
+  function statsHtml() {
+    const t = today0(), hire = parseIso(S.profile && S.profile.hireDate);
+    let senior = '<div class="v" style="font-size:18px">尚未建檔</div><div class="x">請主管補上到職日</div>', annual = '<div class="v">—</div><div class="x">有到職日才能計算</div>';
+    if (hire) {
+      const m = monthsBetween(hire, t), y = Math.floor(m / 12);
+      senior = `<div class="v">${y}<small> 年 </small>${m % 12}<small> 個月</small></div><div class="x">到職 ${esc(S.profile.hireDate)}</div>`;
+      const days = annualDays(m);
+      if (!days) annual = `<div class="v">0<small> 天</small></div><div class="x">滿 6 個月後有 3 天（${isoOf(addMonths(hire, 6))}）</div>`;
+      else {
+        const from = m < 12 ? addMonths(hire, 6) : addMonths(hire, y * 12), to = m < 12 ? addMonths(hire, 12) : addMonths(hire, (y + 1) * 12);
+        const used = S.myAnnual.filter((s) => { const d = keyDate(s.key); return d && d >= from && d < to; }).length;
+        annual = `<div class="v">${Math.max(0, days - used)}<small> / ${days} 天</small></div><div class="x">已休 ${used} 天・${isoOf(addDays(to, -1))} 前休完</div>`;
+      }
+    }
+    const ym = isoOf(t).slice(0, 7), mp = S.myPunches.filter((p) => (p.date || '').startsWith(ym));
+    const ot = mp.filter((p) => p.status === '超時').reduce((a, p) => a + (p.diffMin || 0), 0);
+    const late = mp.filter((p) => p.status === '遲到');
+    const hm = (n) => n >= 60 ? `${Math.floor(n / 60)}<small> 小時 </small>${n % 60}<small> 分</small>` : `${n}<small> 分鐘</small>`;
+    const myOff = Object.keys(S.shifts).filter((k) => { const d = keyDate(k); return d && d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth(); })
+      .reduce((a, k) => a + S.shifts[k].filter((s) => s.empId === me && s.leaveType === 'schedule_off').length, 0);
+    return `<div class="stats" style="margin:12px 0 4px">
+      <div class="stat"><div class="k">🎖 年資</div>${senior}</div>
+      <div class="stat"><div class="k">🏖 特休剩餘</div>${annual}</div>
+      <div class="stat"><div class="k">⏰ 本月超時</div><div class="v">${hm(ot)}</div><div class="x">要申請加班才算加班費</div></div>
+      <div class="stat"><div class="k">🕘 本月遲到</div><div class="v">${late.length}<small> 次</small></div><div class="x">共 ${late.reduce((a, p) => a + (p.diffMin || 0), 0)} 分鐘・本月排休 ${myOff} 天</div></div>
+    </div>`;
+  }
+
+  // ---------- 線上排休 ----------
+  const OFF_TYPES = ['schedule_off', 'off', 'annual', 'sick', 'personal'];
+  const lvCfg = () => Object.assign({ open: 20, close: 28, perDay: 2, maxDays: 4 }, S.cfg || {});
+  let lvMsg = '', lvMsgCls = '', lvBusy = false;
+  const myRole = () => (S.emps[me] || {}).role || '';
+  function lvMonth() { const t = today0(); return new Date(t.getFullYear(), t.getMonth() + 1, 1); }
+  function lvOpen() { const c = lvCfg(), d = today0().getDate(); return d >= c.open && d <= c.close; }
+  function sameRoleOff(key) {
+    return (S.shifts[key] || []).filter((s) => s.empId !== me && S.emps[s.empId] && S.emps[s.empId].role === myRole() && OFF_TYPES.includes(s.leaveType));
+  }
+  const myRec = (key) => (S.shifts[key] || []).find((s) => s.empId === me);
+  function myPicks() {
+    const m = lvMonth(), p = `${m.getFullYear()}_${m.getMonth() + 1}_`;
+    return Object.keys(S.shifts).filter((k) => k.startsWith(p)).filter((k) => { const r = myRec(k); return r && r.leaveType === 'schedule_off' && r.selfReq; });
+  }
+  function viewLeave() {
+    const c = lvCfg(), m = lvMonth(), open = lvOpen(), picks = myPicks();
+    const dim = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    let h = `<div class="big-date" style="font-size:24px">${m.getMonth() + 1} 月排休登記</div>`;
+    h += `<div class="card"><div class="lvbar"><span>我選了</span><span><span class="n">${picks.length}</span> / ${c.maxDays} 天</span></div>`;
+    h += open ? `<div class="sub" style="margin-top:6px">✅ 開放中：每月 ${c.open}–${c.close} 日可登記下個月排休。點日期就能選，再點一次取消。</div>`
+      : `<div class="pmsg bad" style="margin-top:8px">🔒 現在不能登記。每月 <b>${c.open}–${c.close} 日</b>才開放登記下個月的排休。</div>`;
+    h += `<div class="sub" style="margin-top:6px">同崗位（${esc(myRole() || '未設定')}）一天最多 ${c.perDay} 人排休</div>`;
+    if (lvMsg) h += `<div class="pmsg ${lvMsgCls}">${lvMsg}</div>`;
+    h += `</div><div class="card"><div class="cal">${[...W].map((w) => `<div class="wd">${w}</div>`).join('')}`;
+    for (let i = 0; i < m.getDay(); i++) h += '<div class="blank"></div>';
+    for (let d = 1; d <= dim; d++) {
+      const dt = new Date(m.getFullYear(), m.getMonth(), d), k = keyOf(dt), r = myRec(k), others = sameRoleOff(k);
+      const we = dt.getDay() === 0 || dt.getDay() === 6;
+      let cls = '', tip = others.length ? `${others.length}/${c.perDay} 人` : '';
+      if (r && OFF_TYPES.includes(r.leaveType)) { cls = 'mine'; tip = r.selfReq ? '我排休' : (LV[r.leaveType] || '休'); }
+      else if (r && (r.leaveType === 'madou_off' || r.leaveType === 'liujia_off')) { cls = 'busy'; tip = '店休'; }
+      else if (r && r.leaveType === 'work' && segsOf(r).length) { cls = 'busy'; tip = '已排班'; }
+      else if (others.length >= c.perDay) { cls = 'full'; tip = '🔒 額滿'; }
+      h += `<button class="${cls} ${we ? 'we' : ''}" data-lv="${k}"><b>${d}</b><small>${tip}</small></button>`;
+    }
+    h += `</div><div class="legend"><span><i style="background:var(--leave-bg);border-color:var(--leave)"></i>我的排休</span><span><i style="background:#f3f0eb"></i>同崗位已額滿</span><span><i style="background:#eef4f1"></i>主管已排班／店休</span></div></div>`;
+    const list = picks.map((k) => keyDate(k)).sort((a, b) => a - b);
+    if (list.length) h += `<div class="h2">我登記的排休</div><div class="card">${list.map((d) => `<div class="slot"><div class="l">${d.getMonth() + 1}/${d.getDate()}（${W[d.getDay()]}）</div><div class="r"><span class="st st-ok">已登記</span></div></div>`).join('')}</div>`;
+    h += `<div class="card sub">💡 跨點支援、特休、病假、事假請直接找主管登記。登記截止後由主管排班，排休結果以排班表為準。</div>`;
+    return h;
+  }
+  function tapLeave(k) {
+    if (lvBusy) return;
+    const c = lvCfg(), r = myRec(k), others = sameRoleOff(k), d = keyDate(k);
+    const label = `${d.getMonth() + 1}/${d.getDate()}`;
+    const say = (msg, cls) => { lvMsg = msg; lvMsgCls = cls; render(); };
+    if (!lvOpen()) return say(`🔒 現在不能登記，每月 ${c.open}–${c.close} 日才開放`, 'bad');
+    if (r && r.leaveType === 'schedule_off' && r.selfReq) {
+      lvBusy = true;
+      return window.leaveCancel(k).then(() => { lvBusy = false; say(`已取消 ${label} 的排休`, 'good'); })
+        .catch((e) => { lvBusy = false; say('❌ 取消失敗：' + errText(e), 'bad'); });
+    }
+    if (r && OFF_TYPES.includes(r.leaveType)) return say(`${label} 主管已經幫你排「${LV[r.leaveType] || '休假'}」了，要改請找主管`, 'bad');
+    if (r && (r.leaveType === 'madou_off' || r.leaveType === 'liujia_off')) return say(`${label} 是店休日，不用排休`, 'bad');
+    if (r && r.leaveType === 'work' && segsOf(r).length) return say(`${label} 主管已經排你上班了，要休假請找主管`, 'bad');
+    if (others.length >= c.perDay) return say(`⛔ ${label} 同崗位已經有 ${others.map((s) => nameOf(s.empId)).join('、')} 排休，額滿了，請選別天`, 'bad');
+    if (myPicks().length >= c.maxDays) return say(`⛔ 你已經選滿 ${c.maxDays} 天了。要換日期，請先點已選的日期取消`, 'bad');
+    lvBusy = true;
+    window.leaveRequest(k).then(() => { lvBusy = false; say(`✅ 已登記 ${label}（${W[d.getDay()]}）排休`, 'good'); })
+      .catch((e) => { lvBusy = false; say('⛔ ' + errText(e), 'bad'); });
+  }
+  function errText(e) {
+    const m = { full: '這天同崗位剛好被別人選走，額滿了，請選別天', scheduled: '主管已經排你這天上班了', already: '這天你已經是休假', max: '你已經選滿天數了', notmine: '這筆不是你自己登記的，不能取消' };
+    return m[e && e.message] || (e && e.code === 'unavailable' ? '網路不穩，請再按一次' : '請稍後再試');
+  }
+  function leaveDoc(k) {
+    const e = S.emps[me] || {};
+    const locs = {}; Object.values(S.shifts).forEach((a) => a.forEach((s) => { if (s.empId === me && s.leaveType === 'work') { const l = s.shift1Loc; if (l) locs[l] = (locs[l] || 0) + 1; } }));
+    const loc = Object.keys(locs).sort((a, b) => locs[b] - locs[a])[0] || '麻豆';
+    return { id: `${me}_${k}`, empId: me, key: k, base: e.base || '0931907011', leaveType: 'schedule_off', selfReq: true, reqAt: new Date().toISOString(), reqBy: nameOf(me),
+      shift1Start: '', shift1End: '', shift2Start: '', shift2End: '', shift3Start: '', shift3End: '', shift1Loc: loc, shift2Loc: loc, shift3Loc: loc };
   }
 
   function viewShop() {
@@ -470,16 +609,17 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
     document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : viewPunch();
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
   }
 
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); tab = 'today'; window.scrollTo(0, 0); return render(); }
+    if (b.dataset.lv) return tapLeave(b.dataset.lv);
+    if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.id === 'meBtn') { me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
-    if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.go) { tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
@@ -500,6 +640,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     D.employees.forEach((e) => { S.emps[e.id] = e; });
     setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; }); S.anns = D.anns || []; S.orders = D.orders || []; S.geo = D.geo || {}; S.portalEmps = D.portalEmps || []; S.punches = D.punches || [];
     window.savePunch = (r) => { S.punches.push(r); return Promise.resolve(); };
+    S.cfg = D.cfg || {}; S.profile = (D.profiles || {})[me] || null; S.myAnnual = D.shifts.filter((x) => x.empId === me && x.leaveType === 'annual'); S.myPunches = D.punches || [];
+    window.loadMine = () => { S.profile = (D.profiles || {})[me] || null; S.myAnnual = D.shifts.filter((x) => x.empId === me && x.leaveType === 'annual'); };
+    window.leaveRequest = (k) => { const r = leaveDoc(k); (S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me)).push(r); return Promise.resolve(); };
+    window.leaveCancel = (k) => { S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me); return Promise.resolve(); };
     S.ready.emps = S.ready.shifts = true; render(); return;
   }
   try {
@@ -520,6 +664,41 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       db.collection('tsn_punches').where('date', '==', isoOf(today0())).onSnapshot((snap) => {
         S.punches = snap.docs.map((d) => { const p = d.data(); delete p.photo; return p; }); render();
       }, () => {});
+      db.collection('tsn_config').doc('leave').onSnapshot((d) => { S.cfg = d.exists ? d.data() : {}; render(); }, () => {});
+      let unsubMine = [];
+      window.loadMine = () => {
+        unsubMine.forEach((u) => u()); unsubMine = []; S.profile = null; S.myAnnual = []; S.myPunches = [];
+        if (!me) return;
+        unsubMine.push(db.collection('tsn_emp_profile').doc(me).onSnapshot((d) => { S.profile = d.exists ? d.data() : null; render(); }, () => {}));
+        unsubMine.push(col('shifts').where('empId', '==', me).where('leaveType', '==', 'annual').onSnapshot((snap) => { S.myAnnual = snap.docs.map((d) => d.data()); render(); }, () => {}));
+        unsubMine.push(db.collection('tsn_punches').where('empId', '==', me).onSnapshot((snap) => {
+          S.myPunches = snap.docs.map((d) => { const p = d.data(); return { date: p.date, status: p.status, diffMin: p.diffMin }; }); render();
+        }, () => {}));
+      };
+      window.loadMine();
+      const FV = firebase.firestore.FieldValue;
+      window.leaveRequest = (k) => db.runTransaction(async (tx) => {
+        const role = myRole() || '未設定', ref = col('shifts').doc(`${me}_${k}`), slotRef = db.collection('tsn_leave_slots').doc(`${k}__${role}`);
+        const cur = await tx.get(ref), slot = await tx.get(slotRef);
+        if (cur.exists) {
+          const c = cur.data();
+          if (OFF_TYPES.includes(c.leaveType)) throw new Error('already');
+          if (c.leaveType === 'work' && segsOf(c).length) throw new Error('scheduled');
+        }
+        const ids = new Set((slot.exists && slot.data().ids) || []);
+        sameRoleOff(k).forEach((s) => ids.add(s.empId)); ids.delete(me);
+        if (ids.size >= lvCfg().perDay) throw new Error('full');
+        if (myPicks().length >= lvCfg().maxDays) throw new Error('max');
+        tx.set(slotRef, { key: k, role, ids: FV.arrayUnion(me) }, { merge: true });
+        tx.set(ref, leaveDoc(k));
+      });
+      window.leaveCancel = (k) => db.runTransaction(async (tx) => {
+        const role = myRole() || '未設定', ref = col('shifts').doc(`${me}_${k}`), slotRef = db.collection('tsn_leave_slots').doc(`${k}__${role}`);
+        const cur = await tx.get(ref);
+        if (!cur.exists || !cur.data().selfReq || cur.data().leaveType !== 'schedule_off') throw new Error('notmine');
+        tx.set(slotRef, { key: k, role, ids: FV.arrayRemove(me) }, { merge: true });
+        tx.delete(ref);
+      });
       window.savePunch = (r) => db.collection('tsn_punches').add(Object.assign({}, r, { serverTs: firebase.firestore.FieldValue.serverTimestamp() }));
       db.collection('tsn_announcements').orderBy('ts', 'desc').limit(20).onSnapshot((snap) => {
         S.anns = snap.docs.map((d) => d.data()); render();
