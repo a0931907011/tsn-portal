@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12372a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="泰膳娘">
+<title>泰膳娘夥伴（新版預覽）</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<style>
+:root{
+  --brand:#12372a; --brand2:#1f5a44; --bg:#f6f3ee; --card:#fff; --tx:#1d1a16; --mu:#6b6258; --bd:#e7e0d5;
+  --madou:#8b3fd9; --madou-bg:#f1e7fc; --tsmc:#1d6fd1; --tsmc-bg:#e3effc; --liujia:#1d8a55; --liujia-bg:#e2f5ea; --other:#c2620e; --other-bg:#fcebdc;
+  --leave:#b7791f; --leave-bg:#fdf3d8; --shop-bg:#ece7f6; --sick:#c0392b; --sick-bg:#fde4e1;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.top{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 12px;display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:10px;background:#f2c94c;color:var(--brand);display:grid;place-items:center;font-weight:800;font-size:20px;flex:none}
+.top h1{margin:0;font-size:19px;line-height:1.2}
+.top .who{font-size:14px;opacity:.85}
+.top .me{margin-left:auto;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:8px 14px;font-size:16px;font-weight:700}
+.demo{background:#fff6d6;color:#7a5a00;font-size:14px;text-align:center;padding:6px 12px;border-bottom:1px solid #f0dfa0}
+main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;margin:auto}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{padding:10px 0 12px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px;color:#8a8178;font-weight:600}
+.nav button .ic{font-size:26px;line-height:1}
+.nav button.on{color:var(--brand)}
+.nav button.on .ic{transform:scale(1.08)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:16px;margin-bottom:12px}
+.h2{font-size:15px;color:var(--mu);font-weight:700;margin:18px 4px 8px}
+.big-date{font-size:28px;font-weight:800;margin:4px 4px 2px}
+.sub{color:var(--mu);font-size:15px}
+.seg{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;margin-top:10px}
+.seg .t{font-size:30px;font-weight:800;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.seg .meta{display:flex;flex-direction:column;gap:4px}
+.chip{display:inline-block;font-size:15px;font-weight:700;padding:3px 10px;border-radius:999px;background:#fff;border:1.5px solid currentColor}
+.loc-麻豆{background:var(--madou-bg);color:var(--madou)} .loc-台積電{background:var(--tsmc-bg);color:var(--tsmc)}
+.loc-六甲{background:var(--liujia-bg);color:var(--liujia)} .loc-other{background:var(--other-bg);color:var(--other)}
+.seg .t{color:var(--tx)}
+.leave{display:flex;align-items:center;gap:12px;padding:16px;border-radius:14px;margin-top:10px;font-size:24px;font-weight:800}
+.lv-schedule_off,.lv-off,.lv-annual{background:var(--leave-bg);color:var(--leave)}
+.lv-madou_off,.lv-liujia_off{background:var(--shop-bg);color:#6a4fb0}
+.lv-sick,.lv-personal{background:var(--sick-bg);color:var(--sick)}
+.none{padding:16px;border-radius:14px;background:#f1eee8;color:var(--mu);font-size:18px;margin-top:10px}
+.event{margin-top:10px;background:#fde8e6;color:#a8322a;border-radius:12px;padding:8px 12px;font-weight:700;font-size:16px}
+.note{font-size:15px;color:#a8322a;font-weight:700}
+/* 我的班表清單 */
+.day{display:flex;gap:12px;align-items:stretch}
+.day .d{width:64px;flex:none;text-align:center;border-radius:14px;background:#f1eee8;padding:8px 0}
+.day .d b{display:block;font-size:26px;line-height:1.1}
+.day .d span{font-size:15px;color:var(--mu)}
+.day.today .d{background:var(--brand);color:#fff}
+.day.today .d span{color:#cfe3d8}
+.day.we .d span{color:#c0392b}
+.day .body{flex:1;min-width:0}
+.day .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0}
+.day .line .t{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.day .lv{display:inline-block;font-size:20px;font-weight:800;padding:6px 12px;border-radius:10px}
+/* 切換 */
+.seg-ctl{display:grid;grid-template-columns:1fr 1fr;background:#e9e4db;border-radius:14px;padding:4px;margin-bottom:12px}
+.seg-ctl button{padding:10px;border-radius:11px;font-weight:800;font-size:17px;color:var(--mu)}
+.seg-ctl button.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none;scroll-snap-type:x mandatory}
+.strip::-webkit-scrollbar{display:none}
+.strip button{flex:none;width:58px;padding:8px 0;border-radius:14px;background:#fff;border:1px solid var(--bd);text-align:center;scroll-snap-align:start}
+.strip button b{display:block;font-size:22px;line-height:1.1}
+.strip button span{font-size:14px;color:var(--mu)}
+.strip button.we span{color:#c0392b}
+.strip button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.strip button.on span{color:#cfe3d8}
+.strip button.dot{position:relative}
+.strip button.dot::after{content:"";position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:#e25b4f}
+.locs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.locs button{padding:8px 16px;border-radius:999px;background:#fff;border:1.5px solid var(--bd);font-weight:700;font-size:16px}
+.locs button.on{background:var(--tx);color:#fff;border-color:var(--tx)}
+.offs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.offs span{font-size:17px;font-weight:700;padding:6px 12px;border-radius:12px}
+.offs small{font-size:13px;font-weight:600;opacity:.8;margin-left:4px}
+/* 全店時間軸 */
+.axis{position:sticky;top:62px;z-index:5;background:var(--bg);padding:6px 0 4px;margin:0 -2px}
+.axis .track{position:relative;height:20px;margin-left:0}
+.axis .track span{position:absolute;transform:translateX(-50%);font-size:13px;color:var(--mu);font-weight:700}
+.person{padding:12px 14px}
+.person .row1{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.person .nm{font-size:22px;font-weight:800}
+.person .rl{font-size:14px;color:var(--mu)}
+.person.me{border:2px solid var(--brand);box-shadow:0 0 0 3px #d5e8de}
+.times{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px}
+.times div{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.times small{font-size:14px;font-weight:700;margin-left:4px}
+.bar{position:relative;height:30px;border-radius:8px;background:repeating-linear-gradient(90deg,#f1eee8 0,#f1eee8 calc(var(--hw) - 1px),#e4ded3 calc(var(--hw) - 1px),#e4ded3 var(--hw))}
+.bar i{position:absolute;top:0;bottom:0;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-size:13px;font-weight:800;overflow:hidden;white-space:nowrap}
+.bar i.loc-麻豆{background:var(--madou)} .bar i.loc-台積電{background:var(--tsmc)} .bar i.loc-六甲{background:var(--liujia)} .bar i.loc-other{background:var(--other)}
+.bar .now{position:absolute;top:-4px;bottom:-4px;width:3px;background:#e25b4f;border-radius:2px}
+.count{display:flex;gap:10px;margin-bottom:12px}
+.count div{flex:1;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:10px;text-align:center}
+.count b{display:block;font-size:26px}
+.count span{font-size:14px;color:var(--mu)}
+/* 打卡示意 */
+.punch{display:grid;place-items:center;text-align:center;padding:28px 16px}
+.punch .btn{width:220px;height:220px;border-radius:50%;background:var(--brand);color:#fff;font-size:30px;font-weight:800;box-shadow:0 12px 30px rgba(18,55,42,.35);display:grid;place-items:center;line-height:1.3}
+.punch .btn small{display:block;font-size:16px;font-weight:600;opacity:.85}
+/* 選名字 */
+.pick h2{font-size:24px;margin:8px 4px 4px}
+.names{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.names button{background:#fff;border:1.5px solid var(--bd);border-radius:16px;padding:16px 4px;font-size:20px;font-weight:800}
+.names button small{display:block;font-size:13px;color:var(--mu);font-weight:600}
+.loading{text-align:center;color:var(--mu);padding:60px 0}
+.err{background:#fde4e1;color:#a8322a;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:700}
+.link{color:var(--brand);font-weight:800;text-decoration:underline}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">泰</div>
+  <div><h1>泰膳娘夥伴</h1><div class="who" id="who">新版畫面預覽</div></div>
+  <button class="me" id="meBtn" hidden></button>
+</div>
+<div class="demo">🧪 新版畫面樣品：讀取真實班表，只能看、不會修改任何資料</div>
+<main id="main"><div class="loading">班表載入中…</div></main>
+<nav class="nav" id="nav" hidden>
+  <button data-tab="today"><span class="ic">🏠</span>今天</button>
+  <button data-tab="mine"><span class="ic">📅</span>我的班</button>
+  <button data-tab="shop"><span class="ic">👥</span>全店班表</button>
+  <button data-tab="punch"><span class="ic">📍</span>打卡</button>
+</nav>
+<script>
+(function () {
+  const LV = { off: '休假', schedule_off: '排休', madou_off: '麻豆店休', liujia_off: '六甲店休', annual: '特休', sick: '病假', personal: '事假' };
+  const W = '日一二三四五六';
+  const LOCS = ['全部', '麻豆', '台積電', '六甲'];
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const keyOf = (d) => `${d.getFullYear()}_${d.getMonth() + 1}_${d.getDate()}`;
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const today0 = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+  const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
+  const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+
+  const S = { emps: {}, shifts: {}, events: {}, ready: { emps: false, shifts: false }, err: '' };
+  let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
+  let me = localStorage.getItem('tsn_preview_me') || '';
+
+  function segsOf(s) {
+    const out = [];
+    [1, 2, 3].forEach((i) => {
+      const a = s['shift' + i + 'Start'], b = s['shift' + i + 'End'];
+      if (a && b) out.push({ a, b, loc: s['shift' + i + 'Loc'] || '麻豆', st: s['shift' + i + 'Station'] || '', note: s['shift' + i + 'Note'] || '' });
+    });
+    return out.sort((x, y) => toMin(x.a) - toMin(y.a));
+  }
+  const shiftsOn = (d) => S.shifts[keyOf(d)] || [];
+  const myShift = (d) => shiftsOn(d).find((s) => s.empId === me);
+  const nameOf = (id) => (S.emps[id] || {}).name || '';
+
+  function segHtml(g, big) {
+    return `<div class="seg ${locClass(g.loc)}"><div class="t">${esc(g.a)}–${esc(g.b)}</div><div class="meta"><span class="chip">${esc(g.loc)}</span>${g.st ? `<span class="chip">${esc(g.st)}</span>` : ''}${g.note ? `<span class="note">📌 ${esc(g.note)}</span>` : ''}</div></div>`;
+  }
+  function dayBlock(d) {
+    const s = myShift(d);
+    if (!s) return `<div class="none">還沒有排班</div>`;
+    if (s.leaveType && s.leaveType !== 'work') return `<div class="leave lv-${esc(s.leaveType)}">🌴 ${esc(LV[s.leaveType] || '休假')}</div>`;
+    const g = segsOf(s);
+    return g.length ? g.map((x) => segHtml(x)).join('') : `<div class="none">上班（時間未填）</div>`;
+  }
+  const eventHtml = (d) => S.events[keyOf(d)] ? `<div class="event">📌 ${esc(S.events[keyOf(d)])}</div>` : '';
+
+  function viewToday() {
+    const t = today0(), tm = addDays(t, 1);
+    const s = myShift(t);
+    let lead = '今天的班';
+    if (s && s.leaveType && s.leaveType !== 'work') lead = '今天休息，好好放鬆 🌴';
+    return `<div class="big-date">${t.getMonth() + 1}月${t.getDate()}日（${W[t.getDay()]}）</div>
+      <div class="sub" style="margin:0 4px">${esc(nameOf(me))}，${lead}</div>
+      <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}</div>
+      <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
+      <div class="card">${dayBlock(tm)}${eventHtml(tm)}</div>
+      <button class="card" style="width:100%;text-align:left" data-go="shop"><b style="font-size:18px">👥 看今天全店誰上班 ›</b></button>`;
+  }
+
+  function viewMine() {
+    const t = today0();
+    let h = `<div class="big-date" style="font-size:24px">我的班表</div><div class="sub" style="margin:0 4px 12px">接下來 14 天・${esc(nameOf(me))}</div>`;
+    for (let i = 0; i < 14; i++) {
+      const d = addDays(t, i), s = myShift(d), we = d.getDay() === 0 || d.getDay() === 6;
+      let body;
+      if (!s) body = `<div class="line sub">還沒有排班</div>`;
+      else if (s.leaveType && s.leaveType !== 'work') body = `<div class="line"><span class="lv lv-${esc(s.leaveType)}">🌴 ${esc(LV[s.leaveType] || '休假')}</span></div>`;
+      else body = segsOf(s).map((g) => `<div class="line"><span class="t">${esc(g.a)}–${esc(g.b)}</span><span class="chip ${locClass(g.loc)}">${esc(g.loc)}</span>${g.st ? `<span class="chip ${locClass(g.loc)}">${esc(g.st)}</span>` : ''}${g.note ? `<span class="note">📌${esc(g.note)}</span>` : ''}</div>`).join('') || `<div class="line sub">上班（時間未填）</div>`;
+      h += `<div class="card day ${i === 0 ? 'today' : ''} ${we ? 'we' : ''}"><div class="d"><b>${d.getDate()}</b><span>${i === 0 ? '今天' : '週' + W[d.getDay()]}</span></div><div class="body">${body}${eventHtml(d)}</div></div>`;
+    }
+    return h;
+  }
+
+  function viewShop() {
+    const t = today0();
+    let h = `<div class="strip" id="strip">`;
+    for (let i = -1; i < 14; i++) {
+      const d = addDays(t, i), on = keyOf(d) === keyOf(shopDay), we = d.getDay() === 0 || d.getDay() === 6;
+      h += `<button class="${on ? 'on' : ''} ${we ? 'we' : ''} ${S.events[keyOf(d)] ? 'dot' : ''}" data-day="${i}"><b>${d.getDate()}</b><span>${i === 0 ? '今天' : '週' + W[d.getDay()]}</span></button>`;
+    }
+    h += `</div><div class="locs">${LOCS.map((l) => `<button class="${l === shopLoc ? 'on' : ''}" data-loc="${l}">${l}</button>`).join('')}</div>`;
+
+    const recs = shiftsOn(shopDay);
+    const work = [], offs = [];
+    recs.forEach((s) => {
+      if (!S.emps[s.empId]) return;
+      if (s.leaveType && s.leaveType !== 'work') {
+        if (shopLoc === '麻豆' && s.leaveType === 'liujia_off') return;
+        if (shopLoc === '六甲' && s.leaveType === 'madou_off') return;
+        offs.push(s);
+        return;
+      }
+      const g = segsOf(s).filter((x) => shopLoc === '全部' || x.loc === shopLoc);
+      if (g.length) work.push({ s, g });
+    });
+    work.sort((x, y) => toMin(x.g[0].a) - toMin(y.g[0].a));
+
+    const all = work.flatMap((w) => w.g);
+    const lo = Math.min(7 * 60, ...all.map((g) => Math.floor(toMin(g.a) / 60) * 60));
+    const hi = Math.max(21 * 60, ...all.map((g) => Math.ceil(toMin(g.b) / 60) * 60));
+    const span = hi - lo, pct = (m) => ((m - lo) / span) * 100;
+    const am = work.filter((w) => w.g.some((g) => toMin(g.a) < 14 * 60)).length;
+    const pm = work.filter((w) => w.g.some((g) => toMin(g.b) > 16 * 60)).length;
+
+    h += `<div class="big-date" style="font-size:22px">${shopDay.getMonth() + 1}月${shopDay.getDate()}日（${W[shopDay.getDay()]}）${shopLoc === '全部' ? '' : '・' + shopLoc}</div>${eventHtml(shopDay)}`;
+    h += `<div class="count" style="margin-top:10px"><div><b>${work.length}</b><span>上班</span></div><div><b>${am}</b><span>早上</span></div><div><b>${pm}</b><span>晚上</span></div><div><b>${offs.length}</b><span>休假</span></div></div>`;
+    if (offs.length) h += `<div class="card"><b>🌴 今天休假</b><div class="offs">${offs.map((s) => `<span class="lv-${esc(s.leaveType)}">${esc(nameOf(s.empId))}<small>${esc(LV[s.leaveType] || '休假')}</small></span>`).join('')}</div></div>`;
+    if (!work.length) return h + `<div class="none">這天沒有人排班</div>`;
+
+    const hw = (60 / span) * 100;
+    let ticks = '';
+    for (let m = lo; m <= hi; m += 120) ticks += `<span style="left:${pct(m)}%">${m / 60}</span>`;
+    h += `<div class="axis"><div class="track">${ticks}</div></div>`;
+    const isToday = keyOf(shopDay) === keyOf(t), nowM = new Date().getHours() * 60 + new Date().getMinutes();
+    work.forEach(({ s, g }) => {
+      const e = S.emps[s.empId];
+      h += `<div class="card person ${s.empId === me ? 'me' : ''}"><div class="row1"><span class="nm">${esc(e.name)}</span><span class="rl">${esc(e.role || '')}${s.empId === me ? '・我' : ''}</span></div>
+        <div class="times">${g.map((x) => `<div>${esc(x.a)}–${esc(x.b)}<small class="${locClass(x.loc)}" style="background:none">${esc(x.loc)}${x.st ? '・' + esc(x.st) : ''}</small></div>`).join('')}</div>
+        <div class="bar" style="--hw:${hw}%">${g.map((x) => `<i class="${locClass(x.loc)}" style="left:${pct(toMin(x.a))}%;width:${pct(toMin(x.b)) - pct(toMin(x.a))}%">${esc(x.st || x.loc)}</i>`).join('')}${isToday && nowM > lo && nowM < hi ? `<span class="now" style="left:${pct(nowM)}%"></span>` : ''}</div></div>`;
+    });
+    return h;
+  }
+
+  function viewPunch() {
+    const s = myShift(today0());
+    const g = s && (!s.leaveType || s.leaveType === 'work') ? segsOf(s) : [];
+    return `<div class="card punch"><div class="sub" style="margin-bottom:16px">今天應到：${g.length ? g.map((x) => esc(x.a) + '–' + esc(x.b)).join('、') : '今天沒有班'}</div>
+      <button class="btn" id="fakePunch">上班打卡<small>點一下就完成</small></button>
+      <div class="sub" style="margin-top:18px">📍 會自動確認你在店裡 50 公尺內</div></div>
+      <div class="card sub">🧪 這是打卡畫面的樣子，<b>還不能真的打卡</b>。打卡功能修好後才會啟用。</div>`;
+  }
+
+  function viewPick() {
+    const list = Object.values(S.emps).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    return `<div class="pick"><h2>你是哪一位？</h2><div class="sub" style="margin:0 4px">點自己的名字，就會看到你的班表（樣品不需要密碼）</div>
+      <div class="names">${list.map((e) => `<button data-me="${esc(e.id)}">${esc(e.name)}<small>${esc(e.role || '')}</small></button>`).join('')}</div></div>`;
+  }
+
+  function render() {
+    const main = $('main');
+    if (S.err) { main.innerHTML = `<div class="err">${esc(S.err)}</div>`; return; }
+    if (!S.ready.emps || !S.ready.shifts) { main.innerHTML = '<div class="loading">班表載入中…</div>'; return; }
+    if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
+    $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
+    $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : viewPunch();
+    const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); tab = 'today'; window.scrollTo(0, 0); return render(); }
+    if (b.id === 'meBtn') { me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
+    if (b.dataset.tab) { tab = b.dataset.tab; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
+    if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
+    if (b.id === 'fakePunch') { b.innerHTML = '✅<small>樣品：還不會真的記錄</small>'; }
+  });
+
+  // ---------- 資料 ----------
+  function setShifts(prefix, list) {
+    Object.keys(S.shifts).forEach((k) => { if (k.startsWith(prefix)) delete S.shifts[k]; });
+    list.forEach((s) => { if (s.base && s.base !== '0931907011') return; (S.shifts[s.key] = S.shifts[s.key] || []).push(s); });
+  }
+  if (window.TSN_DEMO_DATA) { // 測試用：直接帶入資料
+    const D = window.TSN_DEMO_DATA;
+    D.employees.forEach((e) => { S.emps[e.id] = e; });
+    setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; });
+    S.ready.emps = S.ready.shifts = true; render(); return;
+  }
+  try {
+    firebase.initializeApp({
+      apiKey: 'AIzaSyDvN7tb5j2gB8rWpDcRDDN2LYntqe7-lso', authDomain: 'tsn-portal-37189.firebaseapp.com', projectId: 'tsn-portal-37189',
+      storageBucket: 'tsn-portal-37189.firebasestorage.app', messagingSenderId: '329107362339', appId: '1:329107362339:web:86b9eecac2c85af8235796'
+    });
+    const db = firebase.firestore();
+    const col = (n) => db.collection('artifacts').doc('tsn-v150-local-master').collection('public').doc('data').collection(n);
+    const fail = (err) => { S.err = '班表讀取失敗，請重新整理（' + (err && err.code ? err.code : '連線') + '）'; render(); };
+    firebase.auth().signInAnonymously().then(() => {
+      col('employees').onSnapshot((snap) => {
+        S.emps = {}; snap.docs.forEach((d) => { const e = { id: d.id, ...d.data() }; if (!e.base || e.base === '0931907011') S.emps[e.id] = e; });
+        S.ready.emps = true; render();
+      }, fail);
+      const t = today0(), pfx = [t, new Date(t.getFullYear(), t.getMonth() + 1, 1)].map((d) => `${d.getFullYear()}_${d.getMonth() + 1}_`);
+      let loaded = 0;
+      pfx.forEach((p) => {
+        col('shifts').where('key', '>=', p).where('key', '<', p + '').onSnapshot((snap) => {
+          setShifts(p, snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          if (++loaded >= pfx.length) S.ready.shifts = true; render();
+        }, fail);
+        col('events').where('key', '>=', p).where('key', '<', p + '').onSnapshot((snap) => {
+          snap.docs.forEach((d) => { const v = d.data(); S.events[v.key] = v.text; }); render();
+        }, () => {});
+      });
+    }).catch(fail);
+  } catch (err) { S.err = '無法連線雲端：' + err.message; render(); }
+})();
+</script>
+</body>
+</html>
