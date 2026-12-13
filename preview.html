@@ -325,8 +325,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const LEAVE_GROUPS = [
     { name: '主廚（麻豆・台積電）', cap: 1, members: ['cyp5GSYpv1n38166jKxU', '9iHXkjUmUq2yyoWThO1n'] },                                   // 阿香、如如
     { name: '麻豆內場', cap: 2, members: ['j8SHaJ4lCP7niwQ1HXwm', 'cy4DqYgJawfpGafCNKdG', 'emp_1793923812983', 'ulTfidsE9qjNuKO21qZM'] }, // 詩婷、憬霖、昭容、阿妹
-    { name: '麻豆外場', cap: 1, members: ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt'] },                                             // 佳錡、鴻櫻
-    { name: '六甲內勤', cap: 1, members: ['POD2c9T00lWXiG7zfQg1'] },                                                                     // 淑德
+    // 淑德主要在六甲內勤，但要支援麻豆外場，所以三人同組：一天只能有一人休
+    { name: '麻豆外場（含淑德支援）', cap: 1, members: ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt', 'POD2c9T00lWXiG7zfQg1'] },      // 佳錡、鴻櫻、淑德
     { name: '麻豆內外場機動', cap: 2, members: ['QJ15Djx3X0671no27eQ0', 'emp_1796688561084', 'emp_1787894751586'] },                     // 雅柔、昱心、慧雯
     { name: '台積電・茂迪', cap: 2, members: ['xg6mAbuqL4CKNs1j4WgB', 'emp_1781747033210', 'm0CbSbDDKdwscdmHtx6L', 'x4Z0fPDqiRyPsKkdViGp'] } // 淽杺、辰辰、芬姐、世意
   ];
