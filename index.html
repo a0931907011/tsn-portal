@@ -4277,11 +4277,13 @@
             const lat = Number(pos.coords.latitude.toFixed(6));
             const lng = Number(pos.coords.longitude.toFixed(6));
             const rad = parseInt((document.getElementById('admin-geo-radius') || {}).value, 10) || 50;
-            state.siteGeo[siteId] = { ...(state.siteGeo[siteId] || {}), name: getSiteName(siteId), lat, lng, radius: rad };
+            const acc = Math.round(pos.coords.accuracy || 0);
+            const setter = state.employees.find(x => x.id === state.activeEmpId);
+            state.siteGeo[siteId] = { ...(state.siteGeo[siteId] || {}), name: getSiteName(siteId), lat, lng, radius: rad, accuracy: acc, verified: true, setAt: new Date().toISOString(), setBy: setter ? setter.name : '' };
             if (window.tsnDb) {
               window.tsnDb.collection('tsn_site_geo').doc(siteId).set(state.siteGeo[siteId]).catch(() => {});
             }
-            msg.textContent = `✅ 已更新「${getSiteName(siteId)}」座標：${lat}, ${lng}`;
+            msg.textContent = `✅ 已更新「${getSiteName(siteId)}」座標：${lat}, ${lng}（定位誤差約 ${acc} 公尺${acc > 30 ? '，誤差偏大，建議走到門口空曠處再抓一次' : ''}）`;
             showToast(`已將目前位置設為「${getSiteName(siteId)}」打卡座標`);
           }, () => { msg.textContent = '無法取得定位，請允許定位權限'; }, { enableHighAccuracy: true });
         });
