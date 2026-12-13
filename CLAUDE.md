@@ -57,9 +57,18 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
 - 排班系統改存到 `tsn-portal-37189`，內網即時讀取。
 - 員工版畫面：今天、我的班（14 天）、全店班表（大字時間條）、今日訂單量（≥30 份提早 30 分、≥60 份提早 1 小時）、公告／優惠活動。
 - 真的打卡（`tsn_punches`）：GPS 50m、台積電照片、遲到／早退／超時判斷。
-- 員工線上排休（「排休」分頁）：每月 20–28 日開放選下個月，最多 4 天；同崗位（員工的 `role`）一天最多 2 人，額滿就鎖住。
+- 員工線上排休（「排休」分頁）：每月 20–28 日開放選下個月，最多 4 天；依「排休分組」限制，同組同一天最多 cap 人，額滿就鎖住：
+  | 組 | 成員 | 一天最多 |
+  |---|---|---|
+  | 主廚（麻豆・台積電） | 阿香、如如 | 1 |
+  | 麻豆內場 | 詩婷、憬霖、昭容、阿妹 | 2 |
+  | 麻豆外場 | 佳錡、鴻櫻 | 1 |
+  | 六甲內勤（可支援麻豆外場） | 淑德 | 1 |
+  | 麻豆內外場機動 | 雅柔、昱心、慧雯 | 2 |
+  | 台積電・茂迪 | 淽杺、辰辰、芬姐、世意 | 2 |
+  分組寫在 `preview.html` 的 `LEAVE_GROUPS`（用排班系統員工 id），`tsn_config/leave.groups` 可覆蓋；不在任何組的人依 `role` 分組。
   直接寫進排班系統的 shifts（`leaveType: schedule_off`, `selfReq: true`），主管在 tsn-app 立刻看得到。
-  防搶名額用 transaction＋`tsn_leave_slots/{key}__{role}`。設定在 `tsn_config/leave`（open, close, perDay, maxDays）。
+  防搶名額用 transaction＋`tsn_leave_slots/{key}__{組名}`。設定在 `tsn_config/leave`（open, close, perDay, maxDays）。
 - 「我的」分頁：年資、特休剩餘（勞基法第 38 條、以到職週年計）、本月超時、本月遲到。
   到職日存在 `tsn_emp_profile/{排班系統員工id}.hireDate`（YYYY-MM-DD），目前要由 Claude 依負責人給的名單寫入。
 
