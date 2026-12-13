@@ -1751,7 +1751,7 @@
           const targetId = isManagerView ? (state.onboardingSelectedEmpId || activeEmp.id) : activeEmp.id;
           const targetEmp = state.employees.find(e => e.id === targetId) || activeEmp;
           const prof = state.onboardingProfiles[targetEmp.id] || {};
-          const completedCount = state.employees.filter(e => state.onboardingProfiles[e.id] && state.onboardingProfiles[e.id].idNumber).length;
+          const completedCount = state.employees.filter(e => state.onboardingProfiles[e.id] && state.onboardingProfiles[e.id].done).length;
 
           return `
             ${tabBar}
@@ -1763,7 +1763,7 @@
                 </div>
                 <select id="onb-emp-picker" class="w-full text-xs border border-stone-200 rounded-xl px-2.5 py-2 bg-stone-50 font-bold text-stone-800">
                   ${state.employees.map(emp => {
-                    const done = state.onboardingProfiles[emp.id] && state.onboardingProfiles[emp.id].idNumber;
+                    const done = state.onboardingProfiles[emp.id] && state.onboardingProfiles[emp.id].done;
                     return `<option value="${emp.id}" ${emp.id === targetEmp.id ? 'selected' : ''}>${done ? '✅' : '⏳'} ${emp.name} (${emp.id})｜${emp.role}｜${getSiteName(emp.primarySite)}</option>`;
                   }).join('')}
                 </select>
@@ -1775,8 +1775,9 @@
                 <div>
                   <div class="text-xs font-bold text-[#12372a]">📝 新進人員必填基本資料建檔</div>
                   <div class="text-[10px] text-stone-400">${targetEmp.name}（${targetEmp.id}・${targetEmp.type}）${prof.updatedAt ? '｜已存雲端' : '｜尚未完成建檔'}</div>
+                  ${prof.done ? '<div class="text-[10px] text-amber-700">為保護個資，已存的資料不再顯示；要修改請重新填寫全部欄位</div>' : ''}
                 </div>
-                ${prof.idNumber ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold shrink-0">已建檔</span>' : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold shrink-0">必填待填</span>'}
+                ${prof.done ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold shrink-0">已建檔</span>' : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold shrink-0">必填待填</span>'}
               </div>
 
               <div class="grid grid-cols-2 gap-2">
@@ -1842,7 +1843,7 @@
               <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-50 border border-stone-200">
                 <div class="text-[10px] text-stone-600">
                   <strong>供膳體檢表照片</strong><br/>
-                  <span id="onb-health-status">${prof.healthPhoto ? '✅ 已上傳體檢表照片' : '可拍照留存供日後查核'}</span>
+                  <span id="onb-health-status">${prof.hasHealthPhoto ? '✅ 已上傳體檢表照片' : '可拍照留存供日後查核'}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <input id="onb-health-photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
@@ -4293,6 +4294,9 @@
         };
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
+        // 安全方案 A：先匿名登入，再連資料庫（資料庫規則要求必須登入）
+        const startMainSync = () => {
+        if (window.tsnDb) return;
         window.tsnDb = db;
         state.firebaseConnected = true;
 
@@ -4358,12 +4362,18 @@
           }
         }, () => {});
 
-        db.collection('tsn_onboarding').onSnapshot((snap) => {
+        // 個資（身分證、銀行帳號）不再下載到手機；只讀「是否已建檔」狀態
+        db.collection('tsn_onboarding_status').onSnapshot((snap) => {
           snap.forEach(doc => {
             state.onboardingProfiles[doc.id] = doc.data();
           });
           if (state.activeDeptId === 'hr' && state.hrSubTab === 'onboarding') renderPhone();
         }, () => {});
+
+        attachRosterListeners();
+        migrateOnboardingStatusOnce(db);
+        };
+        firebase.auth().signInAnonymously().then(startMainSync).catch(startMainSync);
       } catch (_) {}
     }
 
@@ -4745,10 +4755,11 @@
           bankAcct: document.getElementById('onb-bank-acct').value.trim(),
           uniform: document.getElementById('onb-uniform').value,
           healthDate: document.getElementById('onb-healthdate').value,
-          healthPhoto: pendingHealthPhoto || existing.healthPhoto || '',
           updatedAt: new Date().toISOString()
         };
-        state.onboardingProfiles[empId] = profData;
+        if (pendingHealthPhoto) profData.healthPhoto = pendingHealthPhoto;
+        const statusData = onboardingStatusOf(empId, { ...profData, done: true, hasHealthPhoto: !!(pendingHealthPhoto || existing.hasHealthPhoto) });
+        state.onboardingProfiles[empId] = statusData;
         pendingHealthPhoto = '';
 
         // Auto-sync 4-digit birthday MMDD PIN to employee record!
@@ -4763,7 +4774,8 @@
           }
         }
         if (window.tsnDb) {
-          window.tsnDb.collection('tsn_onboarding').doc(empId).set(profData).catch(() => {});
+          window.tsnDb.collection('tsn_onboarding').doc(empId).set(profData, { merge: true }).catch(() => {});
+          window.tsnDb.collection('tsn_onboarding_status').doc(empId).set(statusData, { merge: true }).catch(() => {});
         }
         showToast('基本資料建檔已儲存至雲端（並自動同步 4 碼生日 PIN）！');
         renderPhone();
@@ -5035,6 +5047,31 @@
       }
     });
 
+    // 一次性搬移：在資料庫規則上線前，替舊的建檔資料補上「已建檔」狀態
+    function migrateOnboardingStatusOnce(db) {
+      try { if (localStorage.getItem('tsn_onb_status_migrated')) return; } catch (_) {}
+      db.collection('tsn_onboarding').get().then((snap) => {
+        snap.forEach(doc => {
+          const d = doc.data() || {};
+          db.collection('tsn_onboarding_status').doc(doc.id).set(onboardingStatusOf(doc.id, d), { merge: true }).catch(() => {});
+        });
+        try { localStorage.setItem('tsn_onb_status_migrated', '1'); } catch (_) {}
+      }).catch(() => {});
+    }
+
+    function onboardingStatusOf(empId, d) {
+      return {
+        empId,
+        done: !!(d.done || d.idNumber),
+        hireDate: d.hireDate || '',
+        uniform: d.uniform || '',
+        healthDate: d.healthDate || '',
+        hasHealthPhoto: !!(d.hasHealthPhoto || d.healthPhoto),
+        updatedAt: d.updatedAt || ''
+      };
+    }
+
+    function attachRosterListeners() {
     if (window.tsnDb) {
       window.tsnDb.collection('tsn_monthly_roster').onSnapshot((snap) => {
         snap.forEach(doc => { state.monthlyRoster[doc.id] = doc.data(); });
@@ -5056,6 +5093,7 @@
           if (state.activeDeptId === 'hr') renderPhone();
         }
       }, () => {});
+    }
     }
 
     // Direct Real-Time Sync with Legacy tsn-app Firebase (planning-with-ai-b050b)

@@ -1,0 +1,19 @@
+rules_version = '2';
+// 泰膳娘內網 安全方案 A：必須「匿名登入」才能讀寫
+// 貼到 Firebase 後台 → Firestore Database → 規則（Rules）→ 發布
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 新人建檔個資（身分證、銀行帳號、住址…）：只能寫入，任何手機都讀不到
+    // 管理者請到 Firebase 後台 → Firestore Database → 資料 → tsn_onboarding 查看
+    match /tsn_onboarding/{empId} {
+      allow create, update: if request.auth != null;
+      allow read, delete: if false;
+    }
+
+    // 其他資料：登入後可讀寫
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
