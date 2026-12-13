@@ -8,12 +8,11 @@ service cloud.firestore {
     // 管理者請到 Firebase 後台 → Firestore Database → 資料 → tsn_onboarding 查看
     match /tsn_onboarding/{empId} {
       allow create, update: if request.auth != null;
-      allow read, delete: if false;
     }
 
-    // 其他資料：登入後可讀寫
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+    // 其他資料：登入後可讀寫（排除 tsn_onboarding，否則會蓋掉上面的保護）
+    match /{coll}/{document=**} {
+      allow read, write: if request.auth != null && coll != 'tsn_onboarding';
     }
   }
 }
