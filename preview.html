@@ -321,11 +321,28 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const OFF_TYPES = ['schedule_off', 'off', 'annual', 'sick', 'personal'];
   const lvCfg = () => Object.assign({ open: 20, close: 28, perDay: 2, maxDays: 4 }, S.cfg || {});
   let lvMsg = '', lvMsgCls = '', lvBusy = false;
-  const myRole = () => (S.emps[me] || {}).role || '';
+  // 排休分組：同一組同一天最多 cap 人排休（tsn_config/leave 的 groups 可以覆蓋）
+  const LEAVE_GROUPS = [
+    { name: '主廚（麻豆・台積電）', cap: 1, members: ['cyp5GSYpv1n38166jKxU', '9iHXkjUmUq2yyoWThO1n'] },                                   // 阿香、如如
+    { name: '麻豆內場', cap: 2, members: ['j8SHaJ4lCP7niwQ1HXwm', 'cy4DqYgJawfpGafCNKdG', 'emp_1793923812983', 'ulTfidsE9qjNuKO21qZM'] }, // 詩婷、憬霖、昭容、阿妹
+    // 淑德主要在六甲內勤，但要支援麻豆外場，所以三人同組：一天只能有一人休
+    { name: '麻豆外場（含淑德支援）', cap: 1, members: ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt', 'POD2c9T00lWXiG7zfQg1'] },      // 佳錡、鴻櫻、淑德
+    { name: '麻豆內外場機動', cap: 2, members: ['QJ15Djx3X0671no27eQ0', 'emp_1796688561084', 'emp_1787894751586'] },                     // 雅柔、昱心、慧雯
+    { name: '台積電・茂迪', cap: 2, members: ['xg6mAbuqL4CKNs1j4WgB', 'emp_1781747033210', 'm0CbSbDDKdwscdmHtx6L', 'x4Z0fPDqiRyPsKkdViGp'] } // 淽杺、辰辰、芬姐、世意
+  ];
+  function myGroup() {
+    const gs = (S.cfg && S.cfg.groups) || LEAVE_GROUPS;
+    const g = gs.find((x) => (x.members || []).includes(me));
+    if (g) return g;
+    const role = (S.emps[me] || {}).role || '未設定';
+    return { name: role, cap: lvCfg().perDay, members: Object.values(S.emps).filter((e) => (e.role || '未設定') === role).map((e) => e.id) };
+  }
+  const myRole = () => myGroup().name;
   function lvMonth() { const t = today0(); return new Date(t.getFullYear(), t.getMonth() + 1, 1); }
   function lvOpen() { const c = lvCfg(), d = today0().getDate(); return d >= c.open && d <= c.close; }
   function sameRoleOff(key) {
-    return (S.shifts[key] || []).filter((s) => s.empId !== me && S.emps[s.empId] && S.emps[s.empId].role === myRole() && OFF_TYPES.includes(s.leaveType));
+    const mem = myGroup().members;
+    return (S.shifts[key] || []).filter((s) => s.empId !== me && mem.includes(s.empId) && OFF_TYPES.includes(s.leaveType));
   }
   const myRec = (key) => (S.shifts[key] || []).find((s) => s.empId === me);
   function myPicks() {
@@ -339,21 +356,22 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="card"><div class="lvbar"><span>我選了</span><span><span class="n">${picks.length}</span> / ${c.maxDays} 天</span></div>`;
     h += open ? `<div class="sub" style="margin-top:6px">✅ 開放中：每月 ${c.open}–${c.close} 日可登記下個月排休。點日期就能選，再點一次取消。</div>`
       : `<div class="pmsg bad" style="margin-top:8px">🔒 現在不能登記。每月 <b>${c.open}–${c.close} 日</b>才開放登記下個月的排休。</div>`;
-    h += `<div class="sub" style="margin-top:6px">同崗位（${esc(myRole() || '未設定')}）一天最多 ${c.perDay} 人排休</div>`;
+    const g = myGroup(), mates = g.members.filter((x) => x !== me).map(nameOf).filter(Boolean);
+    h += `<div class="sub" style="margin-top:6px">你在「${esc(g.name)}」組${mates.length ? '（' + esc(mates.join('、')) + '）' : ''}，同組一天最多 ${g.cap} 人排休</div>`;
     if (lvMsg) h += `<div class="pmsg ${lvMsgCls}">${lvMsg}</div>`;
     h += `</div><div class="card"><div class="cal">${[...W].map((w) => `<div class="wd">${w}</div>`).join('')}`;
     for (let i = 0; i < m.getDay(); i++) h += '<div class="blank"></div>';
     for (let d = 1; d <= dim; d++) {
       const dt = new Date(m.getFullYear(), m.getMonth(), d), k = keyOf(dt), r = myRec(k), others = sameRoleOff(k);
       const we = dt.getDay() === 0 || dt.getDay() === 6;
-      let cls = '', tip = others.length ? `${others.length}/${c.perDay} 人` : '';
+      let cls = '', tip = others.length ? `${others.length}/${myGroup().cap} 人` : '';
       if (r && OFF_TYPES.includes(r.leaveType)) { cls = 'mine'; tip = r.selfReq ? '我排休' : (LV[r.leaveType] || '休'); }
       else if (r && (r.leaveType === 'madou_off' || r.leaveType === 'liujia_off')) { cls = 'busy'; tip = '店休'; }
       else if (r && r.leaveType === 'work' && segsOf(r).length) { cls = 'busy'; tip = '已排班'; }
-      else if (others.length >= c.perDay) { cls = 'full'; tip = '🔒 額滿'; }
+      else if (others.length >= myGroup().cap) { cls = 'full'; tip = '🔒 額滿'; }
       h += `<button class="${cls} ${we ? 'we' : ''}" data-lv="${k}"><b>${d}</b><small>${tip}</small></button>`;
     }
-    h += `</div><div class="legend"><span><i style="background:var(--leave-bg);border-color:var(--leave)"></i>我的排休</span><span><i style="background:#f3f0eb"></i>同崗位已額滿</span><span><i style="background:#eef4f1"></i>主管已排班／店休</span></div></div>`;
+    h += `</div><div class="legend"><span><i style="background:var(--leave-bg);border-color:var(--leave)"></i>我的排休</span><span><i style="background:#f3f0eb"></i>同組已額滿</span><span><i style="background:#eef4f1"></i>主管已排班／店休</span></div></div>`;
     const list = picks.map((k) => keyDate(k)).sort((a, b) => a - b);
     if (list.length) h += `<div class="h2">我登記的排休</div><div class="card">${list.map((d) => `<div class="slot"><div class="l">${d.getMonth() + 1}/${d.getDate()}（${W[d.getDay()]}）</div><div class="r"><span class="st st-ok">已登記</span></div></div>`).join('')}</div>`;
     h += `<div class="card sub">💡 跨點支援、特休、病假、事假請直接找主管登記。登記截止後由主管排班，排休結果以排班表為準。</div>`;
@@ -373,14 +391,14 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (r && OFF_TYPES.includes(r.leaveType)) return say(`${label} 主管已經幫你排「${LV[r.leaveType] || '休假'}」了，要改請找主管`, 'bad');
     if (r && (r.leaveType === 'madou_off' || r.leaveType === 'liujia_off')) return say(`${label} 是店休日，不用排休`, 'bad');
     if (r && r.leaveType === 'work' && segsOf(r).length) return say(`${label} 主管已經排你上班了，要休假請找主管`, 'bad');
-    if (others.length >= c.perDay) return say(`⛔ ${label} 同崗位已經有 ${others.map((s) => nameOf(s.empId)).join('、')} 排休，額滿了，請選別天`, 'bad');
+    if (others.length >= myGroup().cap) return say(`⛔ ${label} 同組已經有 ${others.map((s) => nameOf(s.empId)).join('、')} 排休，額滿了，請選別天`, 'bad');
     if (myPicks().length >= c.maxDays) return say(`⛔ 你已經選滿 ${c.maxDays} 天了。要換日期，請先點已選的日期取消`, 'bad');
     lvBusy = true;
     window.leaveRequest(k).then(() => { lvBusy = false; say(`✅ 已登記 ${label}（${W[d.getDay()]}）排休`, 'good'); })
       .catch((e) => { lvBusy = false; say('⛔ ' + errText(e), 'bad'); });
   }
   function errText(e) {
-    const m = { full: '這天同崗位剛好被別人選走，額滿了，請選別天', scheduled: '主管已經排你這天上班了', already: '這天你已經是休假', max: '你已經選滿天數了', notmine: '這筆不是你自己登記的，不能取消' };
+    const m = { full: '這天同組剛好被別人選走，額滿了，請選別天', scheduled: '主管已經排你這天上班了', already: '這天你已經是休假', max: '你已經選滿天數了', notmine: '這筆不是你自己登記的，不能取消' };
     return m[e && e.message] || (e && e.code === 'unavailable' ? '網路不穩，請再按一次' : '請稍後再試');
   }
   function leaveDoc(k) {
@@ -687,7 +705,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         }
         const ids = new Set((slot.exists && slot.data().ids) || []);
         sameRoleOff(k).forEach((s) => ids.add(s.empId)); ids.delete(me);
-        if (ids.size >= lvCfg().perDay) throw new Error('full');
+        if (ids.size >= myGroup().cap) throw new Error('full');
         if (myPicks().length >= lvCfg().maxDays) throw new Error('max');
         tx.set(slotRef, { key: k, role, ids: FV.arrayUnion(me) }, { merge: true });
         tx.set(ref, leaveDoc(k));
