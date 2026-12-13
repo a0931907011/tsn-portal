@@ -888,6 +888,18 @@
       return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900">電話</span>';
     }
 
+    function escHtml(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest && e.target.closest('[data-del-boss]');
+      if (!b || !window.tsnDb) return;
+      if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = '再按一次確定刪除'; return; }
+      window.tsnDb.collection('tsn_announcements').doc(b.dataset.delBoss).delete()
+        .then(() => showToast('已刪除公告')).catch(() => showToast('刪除失敗'));
+    });
+
     function getOrderShiftAdvice(totalQty) {
       if (totalQty >= 60) {
         return {
@@ -2784,6 +2796,13 @@
                 <i data-lucide="pen-line" class="w-4 h-4 text-purple-600"></i>
                 <span>發布新的「老闆的話」（即時推播全員）</span>
               </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="boss-cat" class="w-full text-xs border border-stone-200 rounded-lg px-2.5 py-2 bg-white">
+                  <option>公告</option><option>優惠活動</option><option>提醒</option>
+                </select>
+                <input id="boss-until" type="date" title="顯示到哪一天（可不填）" class="w-full text-xs border border-stone-200 rounded-lg px-2.5 py-2" />
+              </div>
+              <div class="text-[10px] text-stone-400 -mt-1">右邊日期＝顯示到哪一天（優惠活動結束日，可不填）</div>
               <input id="boss-title" type="text" required placeholder="公告標題" class="w-full text-xs border border-stone-200 rounded-lg px-2.5 py-2" />
               <textarea id="boss-body" rows="2" required placeholder="想對全體夥伴說的話或未來展望..." class="w-full text-xs border border-stone-200 rounded-lg px-2.5 py-2"></textarea>
               <button type="submit" class="w-full py-2 rounded-xl bg-purple-700 text-white text-xs font-bold hover:bg-purple-800 transition">立即發布公告</button>
@@ -2793,11 +2812,12 @@
           <div class="space-y-2.5">
             ${state.bossPosts.map(p => `
               <div class="bg-white rounded-2xl p-3.5 border border-stone-200 space-y-1.5">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold text-[#12372a]">${p.title}</span>
-                  <span class="text-[10px] text-stone-400">${p.date}</span>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-[#12372a]"><span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 mr-1">${escHtml(p.cat || '公告')}</span>${escHtml(p.title)}</span>
+                  <span class="text-[10px] text-stone-400 shrink-0">${escHtml(p.date)}${p.until ? '～' + escHtml(p.until) : ''}</span>
                 </div>
-                <p class="text-[11px] text-stone-600 leading-relaxed">${p.body}</p>
+                <p class="text-[11px] text-stone-600 leading-relaxed whitespace-pre-wrap">${escHtml(p.body)}</p>
+                ${role.canPublishBoss && p.docId ? `<button type="button" data-del-boss="${escHtml(p.docId)}" class="text-[10px] text-rose-600 underline">刪除這則</button>` : ''}
               </div>
             `).join('')}
           </div>
@@ -3876,13 +3896,20 @@
           const title = document.getElementById('boss-title').value.trim();
           const body = document.getElementById('boss-body').value.trim();
           if (!title || !body) return;
-          state.bossPosts.unshift({
-            id: 'BOSS-' + (state.bossPosts.length + 1),
+          const emp = state.employees.find(x => x.id === state.activeEmpId);
+          const post = {
+            cat: document.getElementById('boss-cat').value,
+            until: document.getElementById('boss-until').value || '',
             title,
-            date: '2026/11/26',
-            body
-          });
-          showToast('已發布新公告並同步至所有員工首頁！');
+            date: new Date().toLocaleDateString('sv'),
+            body,
+            by: emp ? emp.name : '',
+            ts: Date.now()
+          };
+          if (!window.tsnDb) { showToast('尚未連上雲端，公告沒有發布，請稍後再試'); return; }
+          window.tsnDb.collection('tsn_announcements').add(post)
+            .then(() => showToast('已發布公告，全員手機會即時看到！'))
+            .catch(() => showToast('公告發布失敗，請檢查網路後再試'));
           renderPhone();
         });
       }
@@ -4333,6 +4360,13 @@
             }
             renderPhone();
           }
+        }, () => {});
+
+        // 公告與優惠活動（雲端，全員即時同步）
+        db.collection('tsn_announcements').orderBy('ts', 'desc').limit(30).onSnapshot((snap) => {
+          if (!snap.empty) state.bossPosts = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
+          else state.bossPosts = state.bossPosts.filter(p => !p.docId);
+          renderPhone();
         }, () => {});
 
         db.collection('tsn_tables').doc('madou').onSnapshot((doc) => {
