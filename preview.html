@@ -308,7 +308,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], fs60: null, fsLessons: {}, fsLog: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], fs60: null, fs60quiz: null, fsLessons: {}, fsLog: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -967,6 +967,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       });
       S.fs60 = out; render();
     }).catch(() => {});
+    // 每天配合圖卡的 3 題（fs60/quiz.json）；approved 為 true 才使用，老闆核可前照舊用內建題庫
+    fetch('fs60/quiz.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).then((j) => {
+      if (j && j.approved && j.days) { S.fs60quiz = j.days; render(); }
+    }).catch(() => {});
   }
   function fsLesson(iso) {
     const c = S.fsLessons[iso];
@@ -974,6 +978,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const n = fs60Day(iso), d = n && S.fs60 && S.fs60[n];
     if (d) {
       const lib = libLesson(iso);
+      if (!d.quiz && S.fs60quiz && S.fs60quiz[n]) d.quiz = S.fs60quiz[n];
       // days.json 有題目就用；沒有就用內建題庫當天那則的重點＋題目
       return { fs60: n, title: d.title || `食安第 ${n} 天`, task: d.task, think: d.think, img: d.img ? 'fs60/' + d.img.replace(/^fs60\//, '') : `fs60/d-${String(n).padStart(2, '0')}.jpg`,
         quiz: d.quiz || lib.quiz, points: d.quiz ? [] : lib.points, extraTitle: d.quiz ? '' : lib.title };
