@@ -308,7 +308,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], fsLessons: {}, fsLog: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], fs60: null, fsLessons: {}, fsLog: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -721,23 +721,28 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const QPAY = { base: 32000, perStation: 500, managerBase: 33500, managerBonusMax: 50000 };
   const STATIONS = {
     kitchen: [
-      { name: '砧板', side: '內場', role: '廚房食材供給、後場清潔及備餐', work: ['煮飯', '切菜', '洗菜', '備菜', '處理鱸魚、中卷、蝦子', '蒸魚', '洗碗、洗碗機', '後場設備維護'] },
-      { name: '湯台', side: '內場', role: '湯台餐點製作及品質維護管理、湯台所需原物料庫存管理', work: ['煮湯', '煎蛋', '煮綠咖哩雞', '做涼拌系列餐點', '盤點湯台所需食材庫存', '盤點湯台所需外帶包材庫存', '湯台及周遭環境維護管理'] },
-      { name: '炸台', side: '內場', role: '炸台餐點製作及品質維護管理、炸台所需原物料庫存管理', work: ['炸物餐點製作', '醬料調製', '盤點炸台所需食材庫存', '盤點炸台所需外帶包材庫存', '炸台及周遭環境維護管理'] }
+      { name: '砧板', side: '內場', role: '廚房食材供給、後場清潔及備餐', work: ['煮飯', '切菜', '洗菜', '備菜', '處理鱸魚、中卷、蝦子', '蒸魚', '洗碗、洗碗機', '後場設備維護'],
+        skills: ['瓦斯安全操作', '正確開火', '煮飯', '蒸魚', '使用洗碗機', '切菜', '洗菜', '處理鱸魚', '剝蝦殼', '切中卷', '清潔環境'] },
+      { name: '湯台', side: '內場', role: '湯台餐點製作及品質維護管理、湯台所需原物料庫存管理', work: ['煮湯', '煎蛋', '煮綠咖哩雞', '做涼拌系列餐點', '盤點湯台所需食材庫存', '盤點湯台所需外帶包材庫存', '湯台及周遭環境維護管理'],
+        skills: ['煎荷包蛋（便當用）', '煎蛋（店內菜單）', '酸辣海鮮湯', '豬肉豆腐湯', '清檸蛤蜊湯', '涼拌海鮮', '涼拌海鮮醬', '青木瓜絲', '綠咖哩雞', '該站食材盤點與回報', '食材溫控管理'] },
+      { name: '炸台', side: '內場', role: '炸台餐點製作及品質維護管理、炸台所需原物料庫存管理', work: ['炸物餐點製作', '醬料調製', '盤點炸台所需食材庫存', '盤點炸台所需外帶包材庫存', '炸台及周遭環境維護管理'],
+        skills: ['醃椒麻雞腿排', '調黏師傅粉漿', '調椒麻雞醬', '炸椒麻雞', '炸月亮蝦餅', '炸豆腐', '炸皮蛋', '蒸烤箱使用', '醃烤雞', '烤雞', '該站食材盤點與回報'] }
     ],
     front: [
       { name: '服務員', side: '外場', role: '接待客人，提供客人所需要的服務', work: ['送餐點', '收桌子', '包便當', '打掃外場環境', '維護環境整潔'],
         skills: ['認識菜單', '認識環境', '記住桌號', '菜品介紹', '桌邊服務', '送餐', '收桌清潔', '打便當菜', '包便當'],
         traits: ['笑容與主動招呼', '眼觀四方，客人抬手就看到', '動作俐落、桌面隨時清空'],
         tips: ['送餐先報菜名再放下', '收桌一次分類：碗盤、餐具、垃圾', '便當先對單再封蓋'] },
-      { name: '飲料吧台', side: '外場', role: '調製飲品、推廣促銷', work: ['調製各式飲品', '送餐、收桌', '盤點飲料吧檯原物料庫存', '維護吧檯工作區域整潔'] },
-      { name: '櫃檯', side: '外場', role: '接收及紀錄訂單訊息、收銀結帳作業管理、協助客人解決問題、店務資金及行政管理', work: ['接收及紀錄訂單訊息（記錄後到平台上，大家同步看得到）', '收銀結帳作業管理（之後放操作影片給新人看）', '協助客人解決問題，提高顧客滿意度', '在內網輸入收支數字，自動帶出損益表'] }
+      { name: '飲料吧台', side: '外場', role: '調製飲品、推廣促銷', work: ['調製各式飲品', '送餐、收桌', '盤點飲料吧檯原物料庫存', '維護吧檯工作區域整潔'],
+        skills: ['冬瓜茶', '梅子冰茶', '檸檬冰茶', '泰式奶茶', '套餐拼盤擺盤', '該站盤點與回報'] },
+      { name: '櫃檯', side: '外場', role: '接收及紀錄訂單訊息、收銀結帳作業管理、協助客人解決問題、店務資金及行政管理', work: ['接收及紀錄訂單訊息（記錄後到平台上，大家同步看得到）', '收銀結帳作業管理（之後放操作影片給新人看）', '協助客人解決問題，提高顧客滿意度', '在內網輸入收支數字，自動帶出損益表'],
+        skills: ['接聽電話', '出餐核對', '收銀', '結帳', '記錄貨物', '進貨盤點簽核'] }
     ]
   };
   const BOSS_STAGE = { name: '店長', side: '最終關', manager: true, role: '帶領團隊訂定目標、衝高營業額、管理門市資金、優化工作流程', work: ['帶領團隊訂定目標', '衝高營業額', '管理門市資金', '優化工作流程', '管理及回報日、週、月報表'] };
   const ALL_ST = STATIONS.kitchen.concat(STATIONS.front);
   const stByName = (n) => n === '店長' ? BOSS_STAGE : ALL_ST.find((s) => s.name === n);
-  const skillsOf = (st) => st.skills || st.work; // 老闆只先給了服務員的技能格，其他站先用工作內容當技能格
+  const skillsOf = (st) => st.skills || st.work; // 六站技能格都依老闆原型
   const TRACK_COLOR = { 內場: '#b8860b', 外場: '#1d6fd1', 最終關: '#8a5a00' };
   const SUG_CATS = ['建議', '優化流程', '不順的地方', '需要修改'];
   const isPT = (id) => PART_TIMERS.includes(id);
@@ -863,7 +868,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
 
   // ---------- 新人入職：認識泰膳娘（老闆原型 01）----------
-  const ONBOARD = ['讀完「我們的文化」與願景', '認識環境：走一圈外場、廚房、倉庫', '認識菜單：雙拼 A／B／C、套餐、飲料甜點', '看完請假制度', '看完服裝儀容規定', '寫下第一則「五感恩」'];
+  const ONBOARD = ['讀完「我們的文化」與願景', '認識環境：走一圈外場、廚房、倉庫', '認識菜單：雙拼 A／B／C、套餐、飲料甜點', '看完請假制度', '看完服裝儀容規定', '寫下第一則「五感恩」', '讀懂四大重點：文化、目標、共識、行動']; // 新項目加在最後，舊紀錄的序號才不會亂
   function introCardHtml() {
     const q = questOf(me), n = q.onboard.length;
     if (n >= ONBOARD.length) return '';
@@ -872,10 +877,14 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function viewIntro() {
     const q = questOf(me), virt = (S.emps[me] || {}).virtual;
     let h = `<div class="big-date" style="font-size:24px">📘 認識泰膳娘</div>`;
-    h += `<div class="card" style="background:#1f1d1b;color:#fff;line-height:1.6"><div style="color:#f6c343;font-size:14px;font-weight:800">我們的文化</div>
-      <div style="font-size:22px;font-weight:900">以善念為根，美味為橋，溫柔的與世界交流鏈接</div>
-      <div style="margin-top:8px;font-size:15px">品牌標語：泰國香料・靈魂指揮家</div>
-      <div style="margin-top:6px;font-size:15px"><b>願景</b>　THAI ONE BENTO / TAIWAN POWER——做出台灣第一個泰式便當連鎖品牌，2031 年在台南開到 15 家店。</div></div>`;
+    h += `<div class="h2" style="margin-top:4px">泰膳娘最重要的四件事</div>`;
+    const FOUR = [['文化', '我們是誰', '以善念為根，美味為橋，溫柔的與世界交流鏈接', '品牌標語：泰國香料・靈魂指揮家', false],
+      ['目標', '我們要去哪裡', 'THAI ONE BENTO / TAIWAN POWER', '做出台灣第一個泰式便當連鎖品牌，2031 年台南開到 15 家店', false],
+      ['共識', '我們怎麼一起做', '流程透明、資訊同步', '加薪不靠感覺，靠標準、認證、複核與承擔', true],
+      ['行動', '我今天要做什麼', '自己的站自己顧好，一關一關往上破', '每天寫五感恩', true]];
+    h += FOUR.map(([k, q, big, sm, draft], i) => `<div class="card" style="background:${i % 2 ? '#fff' : '#1f1d1b'};color:${i % 2 ? 'var(--tx)' : '#fff'};line-height:1.6">
+      <div style="color:${i % 2 ? '#d63a2f' : '#f6c343'};font-size:15px;font-weight:800">${i + 1}・${k}（${q}）${draft ? ' <span class="pay">草稿</span>' : ''}</div>
+      <div style="font-size:22px;font-weight:900;margin-top:2px">${big}</div><div style="font-size:16px;margin-top:4px;opacity:.85">${sm}</div></div>`).join('');
     if (!virt) h += `<div class="card"><b style="font-size:18px">第一天任務 ${q.onboard.length} / ${ONBOARD.length}</b>${ONBOARD.map((t, i) => `<label class="chk"><input type="checkbox" data-onb="${i}" ${q.onboard.includes(i) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`;
     h += `<div class="card"><b style="color:#d63a2f">使命</b> <span class="pay">草稿</span><div style="margin-top:4px">用一個便當，把道地的泰國香料與溫度，準時送到每一張辦公桌。</div></div>`;
     h += `<div class="card"><b style="color:#d63a2f">價值觀</b> <span class="pay">草稿</span><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>善念：先替客人與夥伴著想</li><li>美味：每一份都是同一個味道</li><li>承擔：自己的站自己顧好</li><li>感恩：每天說出五件感謝的事</li></ul></div>`;
@@ -941,22 +950,53 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   let fsStep = 'read', fsAns = {}, fsMsg = '', fsEdit = null;
   const fsToday = () => isoOf(today0());
   const dayNo = (iso) => Math.floor(parseIso(iso).getTime() / 86400000 + 0.5);
+  const libLesson = (iso) => FS_LIB[((dayNo(iso) % FS_LIB.length) + FS_LIB.length) % FS_LIB.length];
+  // 老闆的「食安 60 天每日一頁」：第 1 天＝2026-11-23；圖卡 fs60/d-01.jpg～d-60.jpg，文字在 fs60/days.json
+  const FS60_START = '2026-11-23';
+  const fs60Day = (iso) => { const n = dayNo(iso) - dayNo(FS60_START) + 1; return n >= 1 && n <= 60 ? n : 0; };
+  function loadFs60() {
+    if (!window.fetch) return;
+    fetch('fs60/days.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).then((j) => {
+      if (!j) return;
+      const arr = Array.isArray(j) ? j : (j.days || Object.values(j)), out = {};
+      arr.forEach((e, i) => {
+        if (!e || typeof e !== 'object') return;
+        const n = +(e.day || e.d || e['天'] || e['第幾天'] || i + 1);
+        out[n] = { title: e.title || e['標題'] || '', task: e.task || e['今日任務'] || '', think: e.think || e['想一想'] || '', img: e.img || e.image || '',
+          quiz: Array.isArray(e.quiz) && e.quiz.length ? e.quiz : null };
+      });
+      S.fs60 = out; render();
+    }).catch(() => {});
+  }
   function fsLesson(iso) {
     const c = S.fsLessons[iso];
-    if (c && c.title) return Object.assign({ custom: true }, c);
-    return FS_LIB[((dayNo(iso) % FS_LIB.length) + FS_LIB.length) % FS_LIB.length];
+    if (c && c.title) return Object.assign({ custom: true }, c); // 主管指定日期發布的優先
+    const n = fs60Day(iso), d = n && S.fs60 && S.fs60[n];
+    if (d) {
+      const lib = libLesson(iso);
+      // days.json 有題目就用；沒有就用內建題庫當天那則的重點＋題目
+      return { fs60: n, title: d.title || `食安第 ${n} 天`, task: d.task, think: d.think, img: d.img ? 'fs60/' + d.img.replace(/^fs60\//, '') : `fs60/d-${String(n).padStart(2, '0')}.jpg`,
+        quiz: d.quiz || lib.quiz, points: d.quiz ? [] : lib.points, extraTitle: d.quiz ? '' : lib.title };
+    }
+    return libLesson(iso);
   }
   const fsMine = () => S.fsLog.filter((x) => x.empId === me && x.passed);
   const fsPassedToday = () => fsMine().some((x) => x.date === fsToday());
   function fsCardHtml() {
     const L = fsLesson(fsToday()), ok = fsPassedToday();
     return `<button class="card" style="width:100%;text-align:left;border-color:${ok ? '#9fd1b3' : '#1d7a4a'}" data-go="fs"><span class="sub" style="font-size:16px;font-weight:700">🛡️ 今日食安・${ok ? '✅ 已過關' : '看完做小測驗 +1 分'}</span>
-      <div style="font-size:20px;font-weight:900;margin-top:2px">${esc(L.title)} <small style="font-size:16px">›</small></div><div class="sub">我的食安分數：${fsMine().length} 分</div></button>`;
+      <div style="font-size:20px;font-weight:900;margin-top:2px">${L.fs60 ? `第 ${L.fs60} 天・` : ''}${esc(L.title)} <small style="font-size:16px">›</small></div><div class="sub">我的食安分數：${fsMine().length} 分</div></button>`;
   }
   function viewFs() {
     const iso = fsToday(), L = fsLesson(iso), ok = fsPassedToday(), virt = (S.emps[me] || {}).virtual;
     let h = `<div class="big-date" style="font-size:24px">🛡️ 今日食安</div>`;
-    h += `<div class="card"><div class="sub">${fmtD(iso)}${L.custom ? `・${esc(L.by || '主管')} 發布` : ''}</div><div style="font-size:22px;font-weight:900;margin:4px 0">${esc(L.title)}</div>
+    if (L.fs60) {
+      h += `<div class="card"><div class="sub">${fmtD(iso)}・食安 60 天 第 <b>${L.fs60}</b> / 60 天</div><div style="font-size:22px;font-weight:900;margin:4px 0">${esc(L.title)}</div>
+        <img src="${esc(L.img)}" alt="第 ${L.fs60} 天圖卡" style="width:100%;border-radius:12px;margin-top:6px;display:block" onerror="this.style.display='none'">
+        ${L.task ? `<div style="margin-top:10px;font-size:18px;line-height:1.6"><b style="color:#d63a2f">今日任務</b><br>${esc(L.task)}</div>` : ''}
+        ${L.think ? `<div style="margin-top:10px;font-size:18px;line-height:1.6"><b style="color:#1d6fd1">想一想</b><br>${esc(L.think)}</div>` : ''}</div>`;
+      if (L.points.length) h += `<div class="card"><b>小測驗重點：${esc(L.extraTitle)}</b><ul style="margin:6px 0 0;padding-left:22px;font-size:17px;line-height:1.7">${L.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
+    } else h += `<div class="card"><div class="sub">${fmtD(iso)}${L.custom ? `・${esc(L.by || '主管')} 發布` : ''}</div><div style="font-size:22px;font-weight:900;margin:4px 0">${esc(L.title)}</div>
       <ul style="margin:6px 0 0;padding-left:22px;font-size:18px;line-height:1.7">${L.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
     if (!virt) {
       if (ok) h += `<div class="pmsg good" style="font-size:18px">✅ 今天已過關，得 1 分！目前共 ${fsMine().length} 分</div>`;
@@ -1872,7 +1912,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     S.quest = Object.assign({}, D.quest || {}); S.payCfg = D.payCfg || {}; let SUGS = (D.sugs || []).slice();
     const syncSugs = () => { S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me); render(); };
     window.saveQuest = (id, d) => { S.quest[id] = Object.assign({}, S.quest[id] || {}, d); render(); return Promise.resolve(); };
-    S.fsLessons = Object.assign({}, D.fsLessons || {}); S.fsLog = (D.fsLog || []).slice();
+    loadFs60(); S.fsLessons = Object.assign({}, D.fsLessons || {}); S.fsLog = (D.fsLog || []).slice();
     window.saveFsLog = (r) => { S.fsLog = S.fsLog.filter((x) => x.id !== r.id).concat([r]); return Promise.resolve(); };
     window.saveFsLesson = (d) => { S.fsLessons[d.date] = d; return Promise.resolve(); };
     S.thanks = (D.thanks || []).slice(); window.saveThanks = (x) => { S.thanks.push(x); return Promise.resolve(); };
@@ -1956,6 +1996,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       window.saveSug = (x) => db.collection('tsn_suggestions').add(x);
       db.collection('tsn_gratitude').orderBy('ts', 'desc').limit(30).onSnapshot((snap) => { S.thanks = snap.docs.map((d) => d.data()); render(); }, () => {});
       window.saveThanks = (x) => db.collection('tsn_gratitude').add(x);
+      loadFs60();
       db.collection('tsn_fs_lessons').where('date', '>=', isoOf(addDays(today0(), -3))).onSnapshot((snap) => { S.fsLessons = {}; snap.docs.forEach((d) => { S.fsLessons[d.id] = d.data(); }); render(); }, () => {});
       db.collection('tsn_fs_log').where('date', '>=', isoOf(addDays(today0(), -400))).onSnapshot((snap) => { S.fsLog = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
       window.saveFsLog = (r) => db.collection('tsn_fs_log').doc(r.id).set(r);
