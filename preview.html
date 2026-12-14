@@ -675,7 +675,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
 
   // ---------- 年度計畫甘特圖 ----------
-  const DEPTS = [['all', '全公司', '#12372a'], ['hr', '人事', '#1d7a4a'], ['mkt', '行銷', '#d4572a'], ['fin', '財務', '#1d6fd1'], ['tech', '技術', '#b8860b'], ['audit', '審核', '#6b35b8'], ['pr', '公關', '#d63a8a'], ['boss', '主管', '#4a4a4a']];
+  // 7 大部門（依負責人的部門規則表；主管策略部＝決策起點，排第一）
+  const DEPTS = [['all', '全公司', '#12372a'], ['boss', '主管策略部', '#4a4a4a'], ['hr', '人事行政部', '#1d7a4a'], ['mkt', '行銷營運部', '#d4572a'], ['fin', '財務部', '#1d6fd1'], ['tech', '技術生產部', '#b8860b'], ['audit', '審核教育部', '#6b35b8'], ['pr', '公關外交部', '#d63a8a']];
   const deptOf = (id) => DEPTS.find((d) => d[0] === id) || DEPTS[0];
   let planYear = today0().getFullYear(), planOpen = '', planEdit = null;
   const canPlan = () => myLevel() >= 5;
