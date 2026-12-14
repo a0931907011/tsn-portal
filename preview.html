@@ -308,7 +308,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], fsLessons: {}, fsLog: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -374,7 +374,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <div class="sub" style="margin:0 4px">${esc(nameOf(me))}，${lead}</div>
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
-      ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + questCardHtml() : ''}
+      ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + fsCardHtml() + questCardHtml() : fsCardHtml()}
       <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
@@ -905,7 +905,122 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <div class="acts"><button data-sugread="${esc(x.id)}">👀 已看過</button></div></div>`).join('')}</div>`;
   }
 
+  // ---------- 食品安全每日宣導＋小測驗（審核教育部）----------
+  // 每天一則：主管有自己發布（tsn_fs_lessons/{日期}）就用主管的，沒有就從內建題庫依日期輪替。
+  // 看完做 3 題小測驗，全對＝過關，當天第一次過關得 1 分（tsn_fs_log/{員工id}_{日期}）。
+  const FS_LIB = [
+    { title: '洗手五步驟：濕、搓、沖、捧、擦', points: ['上工前、上廁所後、處理生食後、摸過垃圾或錢之後都要洗手', '搓洗至少 20 秒，指縫、指尖、手背、手腕都要搓到', '用擦手紙擦乾，不要在圍裙上擦'],
+      quiz: [{ q: '洗手時搓洗至少要多久？', o: ['5 秒', '20 秒', '不用計時'], a: 1 }, { q: '下列哪個時候一定要洗手？', o: ['處理完生鮮海鮮後', '只有上工前', '手看起來髒才洗'], a: 0 }, { q: '洗完手要怎麼擦乾？', o: ['在圍裙上擦', '甩一甩就好', '用擦手紙擦乾'], a: 2 }] },
+    { title: '溫度管理：冷藏 7°C 以下、冷凍 -18°C 以下、熱藏 60°C 以上', points: ['7°C～60°C 是細菌最容易繁殖的「危險溫度帶」', '冷藏庫保持 7°C 以下，冷凍庫保持 -18°C 以下', '保溫中的熟食要保持 60°C 以上'],
+      quiz: [{ q: '冷藏庫應該保持在幾度以下？', o: ['7°C', '15°C', '25°C'], a: 0 }, { q: '冷凍庫應該保持在幾度以下？', o: ['0°C', '-5°C', '-18°C'], a: 2 }, { q: '細菌最容易繁殖的危險溫度帶是？', o: ['-18°C～0°C', '7°C～60°C', '60°C～100°C'], a: 1 }] },
+    { title: '生熟食分開，避免交叉污染', points: ['生食、熟食的砧板和刀具要分開使用', '冰箱裡熟食放上層、生食放下層，避免生肉汁液滴到熟食', '處理完生食，器具要洗淨才能碰熟食'],
+      quiz: [{ q: '冰箱裡生食和熟食怎麼放？', o: ['生食上層、熟食下層', '熟食上層、生食下層', '隨便放'], a: 1 }, { q: '切完生蝦的砧板可以直接切涼拌菜嗎？', o: ['可以', '不行，要分開或洗淨消毒', '擦一擦就可以'], a: 1 }, { q: '交叉污染是指？', o: ['生食的細菌跑到熟食上', '食物放太久', '調味太鹹'], a: 0 }] },
+    { title: '先進先出，看清楚有效日期', points: ['新進的貨放後面，舊的放前面先用（先進先出）', '開封後的食材要貼標籤寫開封日期', '過期、變色、有異味的食材直接丟掉，不要捨不得'],
+      quiz: [{ q: '「先進先出」是什麼意思？', o: ['先買的先用', '新貨先用', '看心情用'], a: 0 }, { q: '開封後的醬料要怎麼做？', o: ['不用管', '貼上開封日期', '倒回原瓶'], a: 1 }, { q: '食材有異味但還沒過期，怎麼辦？', o: ['加熱一下再用', '報告主管並丟棄', '混著用就好'], a: 1 }] },
+    { title: '個人衛生：服裝、指甲、飾品、傷口', points: ['戴帽子或頭巾，頭髮不外露', '指甲剪短、不做美甲、不戴戒指手錶等飾品', '手上有傷口要包紮好並戴手套'],
+      quiz: [{ q: '手上有小傷口還能處理食物嗎？', o: ['可以直接處理', '包紮好並戴手套', '用口水消毒'], a: 1 }, { q: '上班可以戴戒指嗎？', o: ['可以', '只能戴一個', '不可以'], a: 2 }, { q: '為什麼要戴帽子？', o: ['好看', '避免頭髮掉進食物', '防曬'], a: 1 }] },
+    { title: '身體不舒服不要硬撐上工', points: ['有腹瀉、嘔吐、發燒等症狀，要先告訴主管，不能接觸食物', '病從口入，一個人生病可能讓很多客人食物中毒', '請病假要附就診證明'],
+      quiz: [{ q: '早上拉肚子，應該怎麼做？', o: ['吃藥照常做菜', '告訴主管，不接觸食物', '不說就好'], a: 1 }, { q: '下列哪個症狀不適合處理食物？', o: ['嘔吐', '有點睏', '心情不好'], a: 0 }, { q: '請病假要附什麼？', o: ['不用附', '就診證明', '同事簽名'], a: 1 }] },
+    { title: '海鮮處理：鱸魚、中卷、蝦子', points: ['海鮮進貨後馬上冷藏或冷凍，不要放在室溫', '處理海鮮的器具和區域要和熟食分開', '處理完馬上清洗砧板刀具、洗手'],
+      quiz: [{ q: '海鮮進貨後應該？', o: ['先放室溫等一下', '馬上冷藏或冷凍', '泡在水裡'], a: 1 }, { q: '處理完中卷，下一步？', o: ['直接切水果', '清洗器具並洗手', '休息一下'], a: 1 }, { q: '海鮮處理區應該？', o: ['和熟食分開', '和涼拌一起', '放在櫃檯'], a: 0 }] },
+    { title: '正確解凍方式', points: ['最好提前一天放冷藏室慢慢解凍', '急用可以用流動的冷水解凍（食材要包好）', '不要放在室溫下解凍，解凍後不要再冷凍回去'],
+      quiz: [{ q: '最安全的解凍方式是？', o: ['放室溫', '冷藏室慢慢解凍', '用熱水泡'], a: 1 }, { q: '解凍後沒用完可以再冷凍嗎？', o: ['可以', '不建議，要盡快用完', '冷凍兩次沒關係'], a: 1 }, { q: '急用時可以？', o: ['用流動冷水解凍', '放太陽下曬', '放在爐子旁邊'], a: 0 }] },
+    { title: '炸油管理', points: ['炸油顏色變深、冒煙、起泡不消、有油耗味，就要更換', '依規定總極性化合物達 25% 以上要更換', '每天收工過濾炸油渣，並記錄換油日期'],
+      quiz: [{ q: '炸油總極性化合物達多少要更換？', o: ['5%', '25%', '80%'], a: 1 }, { q: '下列哪個是炸油該換的跡象？', o: ['起泡不消、有油耗味', '油是金黃色', '剛換好'], a: 0 }, { q: '收工時炸油要？', o: ['直接蓋起來', '過濾油渣並記錄', '倒進水槽'], a: 1 }] },
+    { title: '清潔消毒：漂白水 200ppm', points: ['工作檯、砧板清洗後要消毒', '餐具消毒可用有效氯 200ppm 的漂白水浸泡 2 分鐘以上', '漂白水要依比例稀釋，不要和其他清潔劑混用'],
+      quiz: [{ q: '餐具用漂白水消毒，有效氯濃度是？', o: ['200ppm', '2ppm', '越濃越好'], a: 0 }, { q: '漂白水浸泡至少多久？', o: ['2 分鐘以上', '2 秒', '不用泡'], a: 0 }, { q: '漂白水可以和其他清潔劑混用嗎？', o: ['可以，效果更好', '不可以', '偶爾可以'], a: 1 }] },
+    { title: '病媒防治：蟑螂、老鼠、蒼蠅', points: ['食材要加蓋、放在架上，不直接放地上', '垃圾桶加蓋，每天清運', '發現蟑螂老鼠痕跡要馬上回報主管'],
+      quiz: [{ q: '食材可以直接放地上嗎？', o: ['可以', '不可以，要放架上', '短時間可以'], a: 1 }, { q: '垃圾桶應該？', o: ['加蓋並每天清運', '滿了再倒', '放在備料區'], a: 0 }, { q: '看到老鼠痕跡要？', o: ['假裝沒看到', '馬上回報主管', '自己處理就好'], a: 1 }] },
+    { title: '便當與外送：封好、準時、溫度', points: ['便當包好就盡快出餐，不要在室溫放太久', '便當先對單再封蓋，避免送錯', '外送箱保持乾淨，熱食和冷飲分開放'],
+      quiz: [{ q: '便當封蓋前要先？', o: ['對單', '拍照', '試吃'], a: 0 }, { q: '包好的便當應該？', o: ['放室溫等很久', '盡快出餐', '放冰箱'], a: 1 }, { q: '外送箱裡熱食和冷飲？', o: ['分開放', '疊在一起', '冷飲放熱食上面'], a: 0 }] },
+    { title: '食物過敏原：要問、要說', points: ['常見過敏原：蝦、蟹、花生、堅果、蛋、牛奶、大豆、小麥、魚、芒果等', '客人說有過敏，要告訴廚房並確認餐點成分', '不確定成分不要亂回答，問主廚'],
+      quiz: [{ q: '下列哪個是常見過敏原？', o: ['蝦', '白開水', '白飯'], a: 0 }, { q: '客人說對花生過敏，你應該？', o: ['不用管', '告訴廚房並確認成分', '叫客人自己挑'], a: 1 }, { q: '不確定醬料成分時？', o: ['隨便說沒有', '問主廚確認', '說應該沒有'], a: 1 }] },
+    { title: '發現疑似食物中毒怎麼辦', points: ['客人反映吃了不舒服，要馬上通知店長或老闆', '保留同一批剩餘的食物和進貨單據，不要丟', '依規定，疑似食物中毒要通報衛生局'],
+      quiz: [{ q: '客人反映吃完肚子痛，第一步？', o: ['馬上通知店長或老闆', '不理他', '叫他去看醫生就好'], a: 0 }, { q: '同一批剩餘的食物要？', o: ['馬上丟掉', '保留下來', '自己吃掉'], a: 1 }, { q: '疑似食物中毒要通報哪裡？', o: ['衛生局', '派出所', '不用通報'], a: 0 }] }
+  ];
+  let fsStep = 'read', fsAns = {}, fsMsg = '', fsEdit = null;
+  const fsToday = () => isoOf(today0());
+  const dayNo = (iso) => Math.floor(parseIso(iso).getTime() / 86400000 + 0.5);
+  function fsLesson(iso) {
+    const c = S.fsLessons[iso];
+    if (c && c.title) return Object.assign({ custom: true }, c);
+    return FS_LIB[((dayNo(iso) % FS_LIB.length) + FS_LIB.length) % FS_LIB.length];
+  }
+  const fsMine = () => S.fsLog.filter((x) => x.empId === me && x.passed);
+  const fsPassedToday = () => fsMine().some((x) => x.date === fsToday());
+  function fsCardHtml() {
+    const L = fsLesson(fsToday()), ok = fsPassedToday();
+    return `<button class="card" style="width:100%;text-align:left;border-color:${ok ? '#9fd1b3' : '#1d7a4a'}" data-go="fs"><span class="sub" style="font-size:16px;font-weight:700">🛡️ 今日食安・${ok ? '✅ 已過關' : '看完做小測驗 +1 分'}</span>
+      <div style="font-size:20px;font-weight:900;margin-top:2px">${esc(L.title)} <small style="font-size:16px">›</small></div><div class="sub">我的食安分數：${fsMine().length} 分</div></button>`;
+  }
+  function viewFs() {
+    const iso = fsToday(), L = fsLesson(iso), ok = fsPassedToday(), virt = (S.emps[me] || {}).virtual;
+    let h = `<div class="big-date" style="font-size:24px">🛡️ 今日食安</div>`;
+    h += `<div class="card"><div class="sub">${fmtD(iso)}${L.custom ? `・${esc(L.by || '主管')} 發布` : ''}</div><div style="font-size:22px;font-weight:900;margin:4px 0">${esc(L.title)}</div>
+      <ul style="margin:6px 0 0;padding-left:22px;font-size:18px;line-height:1.7">${L.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
+    if (!virt) {
+      if (ok) h += `<div class="pmsg good" style="font-size:18px">✅ 今天已過關，得 1 分！目前共 ${fsMine().length} 分</div>`;
+      else if (fsStep === 'read') h += `<button class="mbtn" data-fsstart="1">我看完了，開始小測驗</button>`;
+      else {
+        h += `<div class="card"><b style="font-size:19px">小測驗（全對過關 +1 分）</b>`;
+        L.quiz.forEach((q, i) => {
+          h += `<div style="margin-top:14px;font-size:18px;font-weight:800">${i + 1}. ${esc(q.q)}</div><div class="types">${q.o.map((o, j) => `<button data-fsans="${i}|${j}" class="${fsAns[i] === j ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>`;
+        });
+        if (fsMsg) h += `<div class="pmsg bad">${fsMsg}</div>`;
+        h += `<button class="mbtn" data-fssend="1">交卷</button></div>`;
+      }
+    }
+    // 排行榜（本月）
+    const m0 = isoOf(new Date(today0().getFullYear(), today0().getMonth(), 1)), cnt = {};
+    S.fsLog.filter((x) => x.passed && x.date >= m0).forEach((x) => { cnt[x.empId] = (cnt[x.empId] || 0) + 1; });
+    const rank = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 10);
+    if (rank.length) h += `<div class="h2">本月食安分數排行</div><div class="card">${rank.map((id, i) => `<div class="slot"><div class="l">${['🥇', '🥈', '🥉'][i] || i + 1 + '.'} ${esc(nameOf(id) || (S.fsLog.find((x) => x.empId === id) || {}).name || '')}</div><div class="r"><b>${cnt[id]} 分</b></div></div>`).join('')}</div>`;
+    if (myLevel() >= 4) h += fsAdminHtml(iso);
+    return h;
+  }
+  function fsAdminHtml(iso) {
+    const done = S.fsLog.filter((x) => x.passed && x.date === iso).map((x) => x.empId);
+    const staff = Object.values(S.emps).filter((e) => !e.virtual);
+    const not = staff.filter((e) => !done.includes(e.id));
+    let h = `<div class="h2">今天完成狀況</div><div class="card"><div style="font-size:17px">✅ 已過關 ${done.length} 人：${done.map((id) => esc(nameOf(id))).join('、') || '—'}</div><div class="sub" style="margin-top:6px">還沒完成：${not.map((e) => esc(e.name)).join('、') || '全部完成 🎉'}</div></div>`;
+    const e = fsEdit;
+    h += `<div class="h2">發布食安內容</div><div class="card">`;
+    if (!e) return h + `<div class="sub">沒有發布時，系統每天自動從內建的 ${FS_LIB.length} 則食安題庫輪替。</div><button class="mbtn gray" data-fsedit="1">✏️ 自己寫一則（指定日期）</button></div>`;
+    h += `<div class="fld"><label>日期</label><input type="date" id="fsDate" value="${esc(e.date || iso)}"></div>
+      <div class="fld"><label>標題</label><input id="fsTitle" value="${esc(e.title || '')}" placeholder="例如：夏天冷藏庫溫度要注意"></div>
+      <div class="fld"><label>重點（一行一點）</label><textarea id="fsPts" rows="4" style="width:100%;font-size:17px">${esc((e.points || []).join('\n'))}</textarea></div>`;
+    [0, 1, 2].forEach((i) => {
+      const q = (e.quiz || [])[i] || { q: '', o: ['', '', ''], a: 0 };
+      h += `<div class="fld"><label>第 ${i + 1} 題</label><input id="fsQ${i}" value="${esc(q.q)}" placeholder="題目">${[0, 1, 2].map((j) => `<div class="row" style="margin-top:4px"><input type="radio" name="fsA${i}" value="${j}" ${q.a === j ? 'checked' : ''} style="width:auto"><input id="fsO${i}_${j}" value="${esc(q.o[j] || '')}" placeholder="選項 ${j + 1}"></div>`).join('')}<div class="sub">點左邊圓圈選正確答案</div></div>`;
+    });
+    if (fsMsg) h += `<div class="pmsg bad">${fsMsg}</div>`;
+    return h + `<button class="mbtn" data-fssave="1">發布</button><button class="mbtn gray" data-fscancel="1">取消</button></div>`;
+  }
+  function fsSubmit() {
+    const L = fsLesson(fsToday());
+    if (L.quiz.some((_, i) => fsAns[i] == null)) { fsMsg = '還有題目沒作答'; return render(); }
+    const wrong = L.quiz.map((q, i) => fsAns[i] === q.a ? null : i + 1).filter(Boolean), passed = !wrong.length;
+    const id = `${me}_${fsToday()}`, prev = S.fsLog.find((x) => x.id === id);
+    const rec = { id, empId: me, name: nameOf(me), date: fsToday(), title: L.title, passed: passed || !!(prev && prev.passed), tries: ((prev && prev.tries) || 0) + 1, score: passed ? 1 : 0, ts: Date.now() };
+    window.saveFsLog(rec).then(() => {
+      if (passed) { fsStep = 'read'; fsAns = {}; fsMsg = ''; toast('🎉 全對過關！食安分數 +1'); }
+      else { fsMsg = `第 ${wrong.join('、')} 題答錯了，再看一次重點，重新作答`; fsAns = {}; }
+      render();
+    }).catch(() => toast('❌ 沒有存進去，請再試一次'));
+  }
+  function fsSave() {
+    const v = (id) => (($(id) || {}).value || '').trim();
+    const quiz = [0, 1, 2].map((i) => ({ q: v('fsQ' + i), o: [0, 1, 2].map((j) => v(`fsO${i}_${j}`)), a: +((document.querySelector(`input[name=fsA${i}]:checked`) || {}).value || 0) }));
+    const d = { date: v('fsDate'), title: v('fsTitle'), points: v('fsPts').split('\n').map((x) => x.trim()).filter(Boolean), quiz, by: nameOf(me), at: new Date().toISOString() };
+    if (!d.date || !d.title || !d.points.length) { fsMsg = '請填日期、標題和重點'; return render(); }
+    if (quiz.some((q) => !q.q || q.o.some((o) => !o))) { fsMsg = '三題的題目和三個選項都要填'; return render(); }
+    askPin(() => window.saveFsLesson(d).then(() => { fsEdit = null; fsMsg = ''; toast(`✅ 已發布 ${fmtD(d.date)} 的食安內容`); render(); }));
+  }
+
   // ---------- 兼職薪資上限（一個月 26,000）----------
+  // 時薪（負責人 2026-12 提供的「時薪人員薪資表」）；tsn_config/pay.wages 可覆蓋
+  const WAGES = { POD2c9T00lWXiG7zfQg1: 205, emp_1787894751586: 200, qfMaFZwYBvBwEGCrNXBt: 201, cy4DqYgJawfpGafCNKdG: 196, j8SHaJ4lCP7niwQ1HXwm: 200, xg6mAbuqL4CKNs1j4WgB: 205, m0CbSbDDKdwscdmHtx6L: 200, emp_1793923812983: 200, QJ15Djx3X0671no27eQ0: 210, ulTfidsE9qjNuKO21qZM: 210 };
+  const wageOf = (id) => +((S.payCfg.wages || {})[id]) || WAGES[id] || ptWage();
   const ptWage = () => +(S.payCfg && S.payCfg.wage) || 196; // 時薪：tsn_config/pay.wage，沒設定先用 2026 基本時薪 196
   function monthHours(id, m) {
     const p = `${m.getFullYear()}_${m.getMonth() + 1}_`;
@@ -915,11 +1030,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
   function ptRows() {
     const t = today0(), ms = [new Date(t.getFullYear(), t.getMonth(), 1), new Date(t.getFullYear(), t.getMonth() + 1, 1)];
-    return ms.map((m) => ({ m, rows: PART_TIMERS.filter((id) => S.emps[id]).map((id) => { const h = monthHours(id, m), pay = Math.round(h * (+((S.payCfg.wages || {})[id]) || ptWage())); return { id, h, pay }; }) }));
+    return ms.map((m) => ({ m, rows: PART_TIMERS.filter((id) => S.emps[id]).map((id) => { const h = monthHours(id, m), pay = Math.round(h * wageOf(id)); return { id, h, pay }; }) }));
   }
   function ptCapHtml(id) {
     if (!PART_TIMERS.includes(id)) return '';
-    const t = today0(), m = new Date(t.getFullYear(), t.getMonth(), 1), h = monthHours(id, m), pay = Math.round(h * (+((S.payCfg.wages || {})[id]) || ptWage()));
+    const t = today0(), m = new Date(t.getFullYear(), t.getMonth(), 1), h = monthHours(id, m), pay = Math.round(h * wageOf(id));
     const pct = Math.min(100, Math.round(pay / PT_CAP * 100)), over = pay > PT_CAP;
     return `<div class="card"><div class="sub" style="font-size:16px;font-weight:700">兼職本月排班 ${h} 小時（約 $${money(pay)}）</div>
       <div style="height:10px;border-radius:5px;background:#eee;margin-top:6px"><div style="width:${pct}%;height:10px;border-radius:5px;background:${over ? '#d63a2f' : pct > 85 ? '#d4a017' : '#1d7a4a'}"></div></div>
@@ -928,10 +1043,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function ptCapAllHtml() {
     const out = ptRows().map(({ m, rows }) => {
       const bad = rows.filter((r) => r.pay > PT_CAP), warn = rows.filter((r) => r.pay <= PT_CAP && r.pay > PT_CAP * 0.85);
-      return `<div style="margin-top:8px"><b>${m.getMonth() + 1} 月</b>　${rows.map((r) => `<span style="display:inline-block;margin:3px 8px 0 0;color:${r.pay > PT_CAP ? '#d63a2f' : r.pay > PT_CAP * 0.85 ? '#a06b00' : 'inherit'}">${esc(nameOf(r.id))} ${r.h}h $${money(r.pay)}${r.pay > PT_CAP ? ' ⚠️' : ''}</span>`).join('')}
+      return `<div style="margin-top:8px"><b>${m.getMonth() + 1} 月</b>　${rows.map((r) => `<span style="display:inline-block;margin:3px 8px 0 0;color:${r.pay > PT_CAP ? '#d63a2f' : r.pay > PT_CAP * 0.85 ? '#a06b00' : 'inherit'}">${esc(nameOf(r.id))}（$${wageOf(r.id)}）${r.h}h $${money(r.pay)}${r.pay > PT_CAP ? ' ⚠️' : ''}</span>`).join('')}
         ${bad.length ? `<div class="pmsg bad">⚠️ ${bad.map((r) => esc(nameOf(r.id))).join('、')} 排班超過兼職上限 $${money(PT_CAP)}，請減少班數</div>` : warn.length ? `<div class="sub">快到上限：${warn.map((r) => esc(nameOf(r.id))).join('、')}</div>` : ''}</div>`;
     }).join('');
-    return `<div class="h2">兼職薪資上限檢查</div><div class="card" style="font-size:15px">依排班時數 × 時薪 $${ptWage()} 估算，上限 $${money(PT_CAP)}／月${out}</div>`;
+    return `<div class="h2">兼職薪資上限檢查</div><div class="card" style="font-size:15px">依排班時數 × 各人時薪估算，上限 $${money(PT_CAP)}／月${out}</div>`;
   }
 
   // ---------- 年度計畫甘特圖 ----------
@@ -1594,8 +1709,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || (tab === 'fs' && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'fs' ? viewFs() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     if (tab === 'close' && closeTab === 'form') updateCloseCalc();
@@ -1668,6 +1783,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.skill) return toggleSkill(b.dataset.skill);
     if (b.dataset.qset) return adminToggle(b.dataset.qset);
     if (b.dataset.gtsend) return sendThanks();
+    if (b.dataset.fsstart) { fsStep = 'quiz'; fsMsg = ''; return render(); }
+    if (b.dataset.fsans) { const [i, j] = b.dataset.fsans.split('|').map(Number); fsAns[i] = j; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); return; }
+    if (b.dataset.fssend) return fsSubmit();
+    if (b.dataset.fsedit) { fsEdit = Object.assign({}, S.fsLessons[fsToday()] || {}); fsMsg = ''; return render(); }
+    if (b.dataset.fscancel) { fsEdit = null; fsMsg = ''; return render(); }
+    if (b.dataset.fssave) return fsSave();
     if (b.dataset.sugopen) { sugOpen = !(sugOpen && sugStation === b.dataset.sugopen); sugStation = b.dataset.sugopen; questMsg = ''; return render(); }
     if (b.dataset.sugcat) { sugCat = b.dataset.sugcat; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); return; }
     if (b.dataset.sugsend) return sugSend();
@@ -1701,7 +1822,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.id === 'meBtn') { me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
-    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'fs') { fsStep = 'read'; fsAns = {}; fsMsg = ''; fsEdit = null; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
@@ -1751,6 +1872,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     S.quest = Object.assign({}, D.quest || {}); S.payCfg = D.payCfg || {}; let SUGS = (D.sugs || []).slice();
     const syncSugs = () => { S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me); render(); };
     window.saveQuest = (id, d) => { S.quest[id] = Object.assign({}, S.quest[id] || {}, d); render(); return Promise.resolve(); };
+    S.fsLessons = Object.assign({}, D.fsLessons || {}); S.fsLog = (D.fsLog || []).slice();
+    window.saveFsLog = (r) => { S.fsLog = S.fsLog.filter((x) => x.id !== r.id).concat([r]); return Promise.resolve(); };
+    window.saveFsLesson = (d) => { S.fsLessons[d.date] = d; return Promise.resolve(); };
     S.thanks = (D.thanks || []).slice(); window.saveThanks = (x) => { S.thanks.push(x); return Promise.resolve(); };
     window.saveSug = (x) => { SUGS.push(Object.assign({ id: 's' + SUGS.length }, x)); syncSugs(); return Promise.resolve(); };
     window.markSug = (id, u) => { Object.assign(SUGS.find((x) => x.id === id), u); syncSugs(); return Promise.resolve(); };
@@ -1832,6 +1956,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       window.saveSug = (x) => db.collection('tsn_suggestions').add(x);
       db.collection('tsn_gratitude').orderBy('ts', 'desc').limit(30).onSnapshot((snap) => { S.thanks = snap.docs.map((d) => d.data()); render(); }, () => {});
       window.saveThanks = (x) => db.collection('tsn_gratitude').add(x);
+      db.collection('tsn_fs_lessons').where('date', '>=', isoOf(addDays(today0(), -3))).onSnapshot((snap) => { S.fsLessons = {}; snap.docs.forEach((d) => { S.fsLessons[d.id] = d.data(); }); render(); }, () => {});
+      db.collection('tsn_fs_log').where('date', '>=', isoOf(addDays(today0(), -400))).onSnapshot((snap) => { S.fsLog = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
+      window.saveFsLog = (r) => db.collection('tsn_fs_log').doc(r.id).set(r);
+      window.saveFsLesson = (d) => db.collection('tsn_fs_lessons').doc(d.date).set(d);
       window.markSug = (id, u) => db.collection('tsn_suggestions').doc(id).set(u, { merge: true });
       window.saveReq = (r) => db.collection('tsn_requests').add(Object.assign({}, r, { serverTs: FV.serverTimestamp() }));
       window.reviewPhoto = (id, u) => db.collection('tsn_punches').doc(id).set(u, { merge: true });
