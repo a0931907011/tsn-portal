@@ -308,7 +308,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], thanks: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -374,7 +374,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <div class="sub" style="margin:0 4px">${esc(nameOf(me))}，${lead}</div>
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
-      ${S.emps[me] && !S.emps[me].virtual ? questCardHtml() : ''}
+      ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + questCardHtml() : ''}
       <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
@@ -403,6 +403,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       h += `<div class="card day ${i === 0 ? 'today' : ''} ${we ? 'we' : ''}"><div class="d"><b>${d.getDate()}</b><span>${i === 0 ? '今天' : '週' + W[d.getDay()]}</span></div><div class="body">${body}${eventHtml(d)}</div></div>`;
     }
     // 老闆希望「請假」放在不明顯的位置
+    if (!(S.emps[me] || {}).virtual) h += `<button class="card" style="width:100%;text-align:left" data-go="intro"><b style="font-size:18px">📘 認識泰膳娘・制度・五感恩 ›</b></button>`;
     if (!(S.emps[me] || {}).virtual) h += `<button class="lowlink" data-req="leave">請假申請（需先找好代班人員）</button>`;
     return h;
   }
@@ -561,8 +562,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function reqSummary(r) {
     if (r.kind === 'ot') return `⏰ 加班 ${fmtD(r.date)} ${esc(r.from)}–${esc(r.to)}・${hrs(r.hours)}・${r.pay === 'comp' ? '換補休' : '領加班費'}`;
     const range = r.dateFrom === r.dateTo ? fmtD(r.dateFrom) : `${fmtD(r.dateFrom)} ～ ${fmtD(r.dateTo)}`;
-    if (r.kind === 'promo') return `🎮 申請闖關：${esc(r.fromName || '')} → <b>${esc(r.toName || '')}</b>`;
-    return `🌴 ${esc(LEAVE_KINDS[r.leaveKind] || '請假')} ${range}${r.partial ? ` ${esc(r.from)}–${esc(r.to)}` : ''}・${r.days ? r.days + ' 天' : hrs(r.hours)}${r.subName ? `<br><span style="color:#1d6fd1">代班人員：${esc(r.subName)}</span>` : ''}`;
+    if (r.kind === 'promo') return `🎮 申請破關：<b>${esc(r.station || r.toName || '')}</b>`;
+    return `🌴 ${esc(LEAVE_KINDS[r.leaveKind] || '請假')} ${range}${r.partial ? ` ${esc(r.from)}–${esc(r.to)}` : ''}・${r.days ? r.days + ' 天' : hrs(r.hours)}${r.subName ? `<br><span style="color:#1d6fd1">代班人員：${esc(r.subName)}</span>` : ''}${r.noSub ? '<br><span style="color:#d63a2f">⚠️ 找不到代班人，須老闆同意，否則以曠職計</span>' : ''}`;
   }
   function stepTxt(r) {
     const a = (r.approvals || []).map((x) => `${esc(x.name)} 核准`).join(' → ');
@@ -627,7 +628,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="fld partonly otonly"><label>時間</label><div class="row"><input type="time" id="rqT1" value="${esc(pf.from || '')}"><span>到</span><input type="time" id="rqT2" value="${esc(pf.to || '')}"></div></div>`;
     h += `<div class="fld otonly"><label>加班要換成</label><select id="otPay"><option value="pay">加班費</option><option value="comp">補休（以後可以請補休）</option></select></div>`;
     const subs = Object.values(S.emps).filter((e) => e.id !== me && !e.virtual).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
-    h += `<div class="fld lvonly"><label>代班人員（必填，請先找好人）</label><select id="rqSub"><option value="">— 請選擇 —</option>${subs.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></div>`;
+    h += `<div class="fld lvonly"><label>代班人員（必填，請先找好人）</label><select id="rqSub"><option value="">— 請選擇 —</option>${subs.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}<option value="__none">找不到代班人（須老闆同意，否則以曠職計）</option></select></div>`;
     h += `<div class="fld"><label>事由</label><textarea id="rqWhy" rows="3" placeholder="${reqKind === 'ot' ? '例如：訂單多、同事請假代班' : '例如：家裡有事、看醫生'}">${esc(pf.reason || '')}</textarea></div>`;
     h += `<div class="sub lvonly" style="margin-top:10px">特休剩 ${anRemain == null ? '（還沒有到職日）' : anRemain + ' 天'}・補休剩 ${compBalance()} 小時</div>`;
     if (reqMsg) h += `<div class="pmsg ${reqMsgCls}">${reqMsg}</div>`;
@@ -640,7 +641,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return h;
   }
   function lkTip(k) {
-    return { personal: '事假：請寫事由', sick: '病假：請上傳就醫證明或收據照片', annual: `特休：剩 ${annualRemain() == null ? '?' : annualRemain()} 天，要整天請`, comp: `補休：剩 ${compBalance()} 小時`, other: '婚假、喪假、公假、生理假等，請在事由寫清楚，有證明請上傳' }[k];
+    return { personal: '事假：要提前 3 天申請，請寫事由', sick: '病假：須附診斷或就診證明（可以事後補上傳）', annual: `特休：要提前 1 個月排，剩 ${annualRemain() == null ? '?' : annualRemain()} 天，要整天請`, comp: `補休：剩 ${compBalance()} 小時`, other: '婚假、喪假、公假、生理假等，請在事由寫清楚，有證明請上傳' }[k];
   }
   function annualRemain() {
     const t = today0(), hire = parseIso(S.profile && S.profile.hireDate);
@@ -671,7 +672,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if ((lk === 'personal' || lk === 'other') && !base.reason) return say('請寫請假事由');
       const sub = v('rqSub');
       if (!sub) return say('請先找好代班人員，並在「代班人員」選他');
-      r = Object.assign(base, { kind: 'leave', leaveKind: lk, dateFrom: isoOf(d1), dateTo: isoOf(d2), partial: part, need: needOf('leave'), subId: sub, subName: nameOf(sub) });
+      const ahead = Math.round((d1 - today0()) / 86400000);
+      if (lk === 'personal' && ahead < 3) return say('事假要提前 3 天申請（臨時急事請直接打電話給主管）');
+      if (lk === 'annual' && d1 < addMonths(today0(), 1)) return say('特休要提前 1 個月排');
+      r = Object.assign(base, { kind: 'leave', leaveKind: lk, dateFrom: isoOf(d1), dateTo: isoOf(d2), partial: part, need: needOf('leave') });
+      if (sub === '__none') Object.assign(r, { noSub: true, subName: '' }); else Object.assign(r, { subId: sub, subName: nameOf(sub) });
       if (reqProof) r.proof = reqProof;
       if (part) {
         const a = toMin(v('rqT1')), b = toMin(v('rqT2'));
@@ -701,7 +706,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       const ap = (r.approvals || []).concat([{ by: me, name: nameOf(me), level: myLevel(), at: new Date().toISOString() }]);
       const upd = ok ? { approvals: ap } : { status: 'rejected', rejectBy: nameOf(me), rejectNote: note || '', decidedAt: new Date().toISOString() };
       if (ok) { const tmp = Object.assign({}, r, upd); if (!nextLevel(tmp)) { upd.status = 'approved'; upd.decidedAt = new Date().toISOString(); } }
-      window.updateReq(r, upd).then(() => { if (r.kind === 'promo' && upd.status === 'approved') return window.saveQuest(r.empId, { track: r.track, level: r.toLevel, updatedAt: new Date().toISOString(), updatedBy: nameOf(me), history: ((S.quest[r.empId] || {}).history || []).concat([{ level: r.toLevel, name: r.toName, at: new Date().toISOString(), req: r.id }]) }); }).then(() => toast(ok ? (upd.status === 'approved' ? '✅ 已核准' : '✅ 已核准，轉給老闆') : '已退回')).catch(() => toast('❌ 沒有存進去，請再試一次'));
+      window.updateReq(r, upd).then(() => { if (r.kind === 'promo' && upd.status === 'approved') return promoApproved(Object.assign({}, r, upd)); }).then(() => toast(ok ? (upd.status === 'approved' ? '✅ 已核准' : '✅ 已核准，轉給老闆') : '已退回')).catch(() => toast('❌ 沒有存進去，請再試一次'));
     });
     if (ok) return go();
     const note = prompt(`不核准 ${r.name} 的申請，原因（可以不填）：`, '');
@@ -709,103 +714,189 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
 
   // ---------- 闖關（職涯關卡）----------
-  // 依老闆提供的架構：剛到職從「砧板」（內場）或「服務員」（外場）開始，依序闖關，每過一關有薪資加給。
-  // 每一關要先提出申請 → 第一關：現場主管考核 → 第二關：老闆考核，兩關都過才升級。
-  const QUEST = {
-    kitchen: { name: '內場', color: '#b8860b', stations: [
-      { name: '砧板', add: 500, role: '廚房食材供給、後場清潔及備餐', work: ['煮飯', '切菜', '洗菜', '備菜', '處理鱸魚、中卷、蝦子', '蒸魚', '洗碗、洗碗機', '後場設備維護'] },
-      { name: '湯台', add: 500, role: '湯台餐點製作及品質維護管理、湯台所需原物料庫存管理', work: ['煮湯', '煎蛋', '煮綠咖哩雞', '做涼拌系列餐點', '盤點湯台所需食材庫存', '盤點湯台所需外帶包材庫存', '湯台及周遭環境維護管理'] },
-      { name: '炸台', add: 500, role: '炸台餐點製作及品質維護管理、炸台所需原物料庫存管理', work: ['炸物餐點製作', '醬料調製', '盤點炸台所需食材庫存', '盤點炸台所需外帶包材庫存', '炸台及周遭環境維護管理'] }
-    ] },
-    front: { name: '外場', color: '#1d6fd1', stations: [
-      { name: '服務員', add: 0, role: '接待客人，提供客人所需要的服務', work: ['送餐點', '收桌子', '包便當', '打掃外場環境', '維護環境整潔'] },
-      { name: '飲料吧台', add: 500, role: '調製飲品、推廣促銷', work: ['調製各式飲品', '送餐、收桌', '盤點飲料吧檯原物料庫存', '維護吧檯工作區域整潔'] },
-      { name: '櫃檯', add: null, role: '接收及紀錄訂單訊息、收銀結帳作業管理、協助客人解決問題、店務資金及行政管理', work: ['接收及紀錄訂單訊息（記錄後到平台上，大家同步看得到）', '收銀結帳作業管理（之後放操作影片給新人看）', '協助客人解決問題，提高顧客滿意度', '在內網輸入收支數字，自動帶出損益表'] }
-    ] }
+  // 依老闆的原型「流程透明、資訊同步」整合：
+  // 薪資（負責人 2026-12 最新版）：正職新進底薪 32,000；每破一站 +500，六站共 +3,000；店長起薪 33,500＋業績獎金（每月最高 50,000）。
+  // 內場三站、外場三站兩條路線各自依序；下一步可以選任一條路線的下一站。六站都破了才能挑戰店長。
+  // 每站有「技能格」：學會一格就自己點亮，全部點亮才能申請破關 → 第一關 現場主管 → 第二關 老闆。
+  const QPAY = { base: 32000, perStation: 500, managerBase: 33500, managerBonusMax: 50000 };
+  const STATIONS = {
+    kitchen: [
+      { name: '砧板', side: '內場', role: '廚房食材供給、後場清潔及備餐', work: ['煮飯', '切菜', '洗菜', '備菜', '處理鱸魚、中卷、蝦子', '蒸魚', '洗碗、洗碗機', '後場設備維護'] },
+      { name: '湯台', side: '內場', role: '湯台餐點製作及品質維護管理、湯台所需原物料庫存管理', work: ['煮湯', '煎蛋', '煮綠咖哩雞', '做涼拌系列餐點', '盤點湯台所需食材庫存', '盤點湯台所需外帶包材庫存', '湯台及周遭環境維護管理'] },
+      { name: '炸台', side: '內場', role: '炸台餐點製作及品質維護管理、炸台所需原物料庫存管理', work: ['炸物餐點製作', '醬料調製', '盤點炸台所需食材庫存', '盤點炸台所需外帶包材庫存', '炸台及周遭環境維護管理'] }
+    ],
+    front: [
+      { name: '服務員', side: '外場', role: '接待客人，提供客人所需要的服務', work: ['送餐點', '收桌子', '包便當', '打掃外場環境', '維護環境整潔'],
+        skills: ['認識菜單', '認識環境', '記住桌號', '菜品介紹', '桌邊服務', '送餐', '收桌清潔', '打便當菜', '包便當'],
+        traits: ['笑容與主動招呼', '眼觀四方，客人抬手就看到', '動作俐落、桌面隨時清空'],
+        tips: ['送餐先報菜名再放下', '收桌一次分類：碗盤、餐具、垃圾', '便當先對單再封蓋'] },
+      { name: '飲料吧台', side: '外場', role: '調製飲品、推廣促銷', work: ['調製各式飲品', '送餐、收桌', '盤點飲料吧檯原物料庫存', '維護吧檯工作區域整潔'] },
+      { name: '櫃檯', side: '外場', role: '接收及紀錄訂單訊息、收銀結帳作業管理、協助客人解決問題、店務資金及行政管理', work: ['接收及紀錄訂單訊息（記錄後到平台上，大家同步看得到）', '收銀結帳作業管理（之後放操作影片給新人看）', '協助客人解決問題，提高顧客滿意度', '在內網輸入收支數字，自動帶出損益表'] }
+    ]
   };
-  const BOSS_STAGE = { name: '店長', bonus: 50000, role: '帶領團隊訂定目標、衝高營業額、管理門市資金、優化工作流程', work: ['帶領團隊訂定目標', '衝高營業額', '管理門市資金', '優化工作流程', '管理及回報日、週、月報表'] };
+  const BOSS_STAGE = { name: '店長', side: '最終關', manager: true, role: '帶領團隊訂定目標、衝高營業額、管理門市資金、優化工作流程', work: ['帶領團隊訂定目標', '衝高營業額', '管理門市資金', '優化工作流程', '管理及回報日、週、月報表'] };
+  const ALL_ST = STATIONS.kitchen.concat(STATIONS.front);
+  const stByName = (n) => n === '店長' ? BOSS_STAGE : ALL_ST.find((s) => s.name === n);
+  const skillsOf = (st) => st.skills || st.work; // 老闆只先給了服務員的技能格，其他站先用工作內容當技能格
+  const TRACK_COLOR = { 內場: '#b8860b', 外場: '#1d6fd1', 最終關: '#8a5a00' };
   const SUG_CATS = ['建議', '優化流程', '不順的地方', '需要修改'];
-  const stagesOf = (track) => QUEST[track] ? QUEST[track].stations.concat([BOSS_STAGE]) : [];
-  const stageName = (track, lv) => (stagesOf(track)[lv] || {}).name || '';
-  const payTxt = (st) => st.bonus ? `高額獎金 +${money(st.bonus)}` : st.add == null ? '加給待老闆公布' : st.add ? `+${st.add}` : '基本底薪';
-  const raiseOf = (track, lv) => stagesOf(track).slice(0, lv + 1).reduce((a, st) => a + (st.add || 0), 0);
-  let questOpen = '', questOther = false, sugOpen = false, sugCat = '建議', questMsg = '', questEditAll = false;
-  const myQuest = () => S.quest[me] || null;
+  const isPT = (id) => PART_TIMERS.includes(id);
+  // 進度：tsn_quest/{id} = { learned: ['服務員', …], manager: bool, skills: { 站名: [格子序號] }, onboard: [序號] }
+  // 舊格式 { track, level } 自動換算
+  function questOf(id) {
+    const q = S.quest[id] || {};
+    let learned = Array.isArray(q.learned) ? q.learned.slice() : null, manager = !!q.manager;
+    if (!learned && STATIONS[q.track]) {
+      const r = q.track === 'front' ? STATIONS.front.concat(STATIONS.kitchen) : STATIONS.kitchen.concat(STATIONS.front);
+      learned = r.slice(0, Math.min(q.level || 0, 6)).map((s) => s.name); manager = (q.level || 0) >= 7;
+    }
+    return { learned: learned || [], manager, skills: q.skills || {}, onboard: q.onboard || [], set: !!(learned && (learned.length || q.started)) || manager || !!q.started };
+  }
+  const salaryOf = (q) => q.manager ? QPAY.managerBase : QPAY.base + QPAY.perStation * q.learned.length;
+  const salaryTxt = (q) => q.manager ? `$${money(QPAY.managerBase)}＋業績獎金（最高 $${money(QPAY.managerBonusMax)}）` : `$${money(salaryOf(q))}`;
+  // 下一步：每條路線的下一站；六站都破了 → 店長
+  function nextOptions(q) {
+    if (q.manager) return [];
+    const out = ['kitchen', 'front'].map((t) => STATIONS[t].find((s) => !q.learned.includes(s.name))).filter(Boolean);
+    return out.length ? out : [BOSS_STAGE];
+  }
+  let questOpen = '', sugOpen = false, sugCat = '建議', sugStation = '', questMsg = '';
   const questPending = () => S.myReqs.find((r) => r.kind === 'promo' && r.status === 'pending');
   function questCardHtml() {
-    const q = myQuest();
-    if (!q || !QUEST[q.track]) return `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 我的闖關地圖 ›</b><div class="sub" style="margin-top:4px">看每個崗位的職責和工作內容</div></button>`;
-    const all = stagesOf(q.track), st = all[q.level] || {};
-    return `<button class="card" style="width:100%;text-align:left" data-go="quest"><span class="sub" style="font-size:16px;font-weight:700">🎮 我的闖關・${esc(QUEST[q.track].name)}</span>
-      <div style="font-size:24px;font-weight:900;margin-top:2px">第 ${q.level + 1} 關：${esc(st.name || '')} <small style="font-size:16px">›</small></div>
-      <div style="display:flex;gap:4px;margin-top:8px">${all.map((x, i) => `<span style="flex:1;height:8px;border-radius:4px;background:${i <= q.level ? QUEST[q.track].color : '#e6e0d6'}"></span>`).join('')}</div></button>`;
+    const q = questOf(me), nx = nextOptions(q);
+    const bar = ALL_ST.concat([BOSS_STAGE]).map((x) => `<span style="flex:1;height:8px;border-radius:4px;background:${q.learned.includes(x.name) || (x.manager && q.manager) ? TRACK_COLOR[x.side] : '#e6e0d6'}"></span>`).join('');
+    return `<button class="card" style="width:100%;text-align:left" data-go="quest"><span class="sub" style="font-size:16px;font-weight:700">🎮 我的闖關・已破 ${q.learned.length} / 6 站</span>
+      <div style="font-size:22px;font-weight:900;margin-top:2px">${q.manager ? '👑 店長' : '下一步：' + nx.map((s) => esc(s.name)).join(' 或 ')} <small style="font-size:16px">›</small></div>
+      <div style="display:flex;gap:4px;margin-top:8px">${bar}</div></button>`;
   }
-  function stageHtml(track, i, cur, key) {
-    const st = stagesOf(track)[i], done = cur != null && i < cur, now = cur === i, lock = cur == null || i > cur;
-    const open = questOpen === key;
-    let h = `<button class="stg ${done ? 'done' : now ? 'cur' : 'lock'}" data-qopen="${key}"><span class="ic">${done ? '✅' : now ? '🚩' : st === BOSS_STAGE ? '👑' : '🔒'}</span><span style="flex:1"><b>${i === stagesOf(track).length - 1 ? '最終關' : '第 ' + (i + 1) + ' 關'}：${esc(st.name)}</b><span class="pay">${payTxt(st)}</span>
-      <div class="sub" style="margin-top:3px">${now ? '👉 你目前在這一關' : done ? '已通過' : '還沒解鎖'}・點一下看職責 ${open ? '▴' : '▾'}</div></span></button>`;
-    if (open) h += `<div class="det"><b>職責與角色</b><div>${esc(st.role)}</div><b>工作內容</b><ul>${st.work.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
-    return h;
+  function stageHtml(st, q, idx) {
+    const key = st.name, open = questOpen === key, mine = !(S.emps[me] || {}).virtual;
+    const done = st.manager ? q.manager : q.learned.includes(st.name), avail = nextOptions(q).includes(st);
+    const pend = questPending(), pendHere = pend && pend.station === st.name;
+    const pay = st.manager ? `起薪 $${money(QPAY.managerBase)}＋業績獎金` : `破關加給 +$${QPAY.perStation}`;
+    const sk = st.manager ? [] : skillsOf(st), lit = q.skills[st.name] || [], allLit = sk.length && sk.every((_, i) => lit.includes(i));
+    let h = `<button class="stg ${done ? 'done' : avail ? 'cur' : 'lock'}" data-qopen="${esc(key)}"><span class="ic" style="font-size:22px;font-weight:900;color:${TRACK_COLOR[st.side]}">${done ? '✅' : st.manager ? '👑' : idx}</span><span style="flex:1"><b>${esc(st.name)}</b><span class="pay">${pay}</span>
+      <div class="sub" style="margin-top:3px">${done ? '已破關 ✓' : pendHere ? '📨 已申請，考核中' : avail ? '👉 可以挑戰' : st.manager ? '六站都破關才能挑戰' : '🔒 先破前一關'}・點一下看內容 ${open ? '▴' : '▾'}</div></span></button>`;
+    if (!open) return h;
+    h += `<div class="det"><b>職責與角色</b><div>${esc(st.role)}</div><b>工作內容</b><ul>${st.work.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`;
+    if (st.manager) h += `<div style="margin-top:6px">💰 店長起薪 $${money(QPAY.managerBase)}，另有業績掛勾獎金，每月最高可達 $${money(QPAY.managerBonusMax)}</div>`;
+    else {
+      h += `<b>技能格 ${lit.length} / ${sk.length}</b><div class="sub">學會一格就點亮，全部點亮就可以申請破關。${st.skills ? '' : '（老闆還沒給這站的技能格，先用工作內容）'}</div>
+        <div class="types">${sk.map((s, i) => `<button ${mine && !done ? `data-skill="${esc(st.name)}|${i}"` : 'disabled'} class="${lit.includes(i) || done ? 'on' : ''}">${lit.includes(i) || done ? '✓ ' : ''}${esc(s)}</button>`).join('')}</div>`;
+      h += `<b>這一站需要的特質</b> <span class="pay">草稿</span>${st.traits ? `<ul>${st.traits.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<div class="sub">待老闆補上</div>'}`;
+      h += `<b>老手技巧</b> <span class="pay">草稿</span>${st.tips ? `<ul>${st.tips.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '<div class="sub">待老闆補上</div>'}`;
+    }
+    if (mine && !done && avail) {
+      if (pendHere) h += `<div class="pmsg">📨 ${stepTxt(pend)}</div>`;
+      else if (pend) h += `<div class="sub">你已經有一關在考核中（${esc(pend.station)}），考完才能再申請</div>`;
+      else if (st.manager || allLit) h += `<button class="mbtn" data-qapply="${esc(st.name)}">🚩 申請挑戰這一關</button>`;
+      else h += `<div class="sub" style="margin-top:6px">技能格全部點亮後，就會出現「申請挑戰這一關」</div>`;
+    }
+    if (mine && (done || avail) && !st.manager) {
+      h += `<button class="mbtn gray" data-sugopen="${esc(st.name)}">💡 對「${esc(st.name)}」提建議</button>`;
+      if (sugOpen && sugStation === st.name) h += `<div class="fld"><div class="types">${SUG_CATS.map((c) => `<button data-sugcat="${c}" class="${c === sugCat ? 'on' : ''}">${c}</button>`).join('')}</div>
+        <textarea id="sugTxt" rows="4" style="width:100%;font-size:17px" placeholder="例如：哪裡做起來不順、哪個流程可以更快、什麼東西需要修改"></textarea><button class="mbtn" data-sugsend="1">送出建議（主管會收到通知）</button></div>`;
+    }
+    return h + '</div>';
   }
   function viewQuest() {
-    const q = myQuest(), virt = (S.emps[me] || {}).virtual;
-    let h = `<div class="quest"><div class="big-date" style="font-size:24px">🎮 闖關地圖</div>`;
-    h += `<div class="card sub" style="font-size:16px;line-height:1.6">剛到職從<b>內場「砧板」</b>或<b>外場「服務員」</b>開始，依順序一關一關闖。要到下一關：<b>提出申請 → 第一關 現場主管考核 → 第二關 老闆考核</b>，兩關都通過才升級，領到該關的薪資加給。</div>`;
-    if (questMsg) h += `<div class="pmsg ${questMsg[0] === '✅' ? 'good' : 'bad'}">${questMsg}</div>`;
+    const q = questOf(me), virt = (S.emps[me] || {}).virtual, nx = nextOptions(q);
+    let h = `<div class="quest"><div class="big-date" style="font-size:24px">🎮 下一步看得見</div>`;
     if (!virt) {
-      if (!q || !QUEST[q.track]) h += `<div class="card" style="font-size:17px">⏳ 主管還沒幫你設定目前的關卡。下面可以先看每個崗位的職責和工作內容。</div>`;
-      else {
-        const all = stagesOf(q.track), next = all[q.level + 1], pend = questPending();
-        h += `<div class="card"><div class="sub" style="font-size:16px">${esc(QUEST[q.track].name)}路線・目前</div><div style="font-size:28px;font-weight:900">第 ${q.level + 1} 關 ${esc(all[q.level].name)}</div>
-          <div class="sub" style="margin-top:2px">目前累計加給 +${money(raiseOf(q.track, q.level))}${all[q.level] === BOSS_STAGE ? '・店長獎金另計' : ''}</div>`;
-        if (pend) h += `<div class="pmsg">📨 已申請挑戰「${esc(pend.toName)}」，${stepTxt(pend)}</div>`;
-        else if (next) h += `<button class="mbtn" data-qapply="1">🚩 申請挑戰下一關：${esc(next.name)}</button>`;
-        else h += `<div class="pmsg good">🏆 你已經是最高關卡了！</div>`;
-        h += `<button class="mbtn gray" data-sugopen="1">💡 對「${esc(all[q.level].name)}」提建議</button>`;
-        if (sugOpen) h += `<div class="fld"><div class="types">${SUG_CATS.map((c) => `<button data-sugcat="${c}" class="${c === sugCat ? 'on' : ''}">${c}</button>`).join('')}</div>
-          <textarea id="sugTxt" rows="4" placeholder="例如：哪裡做起來不順、哪個流程可以更快、什麼東西需要修改"></textarea><button class="mbtn" data-sugsend="1">送出建議（主管會收到通知）</button></div>`;
-        h += '</div>';
-      }
+      h += `<div class="card" style="background:#1f1d1b;color:#fff"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px"><div><div style="font-size:24px;font-weight:900">${esc(nameOf(me))}</div>
+        <div style="font-size:15px;opacity:.8">Lv.${q.learned.length + (q.manager ? 1 : 0)}・已破 ${q.learned.length} / 6 站</div></div>
+        ${isPT(me) ? '<div style="font-size:15px;opacity:.8;text-align:right">兼職依時薪計算</div>' : `<div style="text-align:right"><div style="font-size:13px;opacity:.7">目前月薪</div><div style="font-size:30px;font-weight:900;color:#f6c343">${money(salaryOf(q))}</div><div style="font-size:12px;opacity:.7">${q.manager ? '店長起薪＋業績獎金另計' : `底薪 ${money(QPAY.base)}＋加給 ${money(QPAY.perStation * q.learned.length)}`}</div></div>`}</div>
+        <div style="height:8px;border-radius:4px;background:#444;margin-top:10px"><div style="width:${Math.round(q.learned.length / 6 * 100)}%;height:8px;border-radius:4px;background:#f6c343"></div></div></div>`;
+      if (!q.manager) h += `<div class="pmsg" style="background:#fff3d6;color:#5a3d00;font-weight:800">下一步：${nx.map((s) => `「${esc(s.name)}」`).join(' 或 ')}${isPT(me) ? '' : `，破關月薪變成 ${money(nx[0].manager ? QPAY.managerBase : salaryOf(q) + QPAY.perStation)}`}</div>`;
     }
-    const tracks = q && QUEST[q.track] ? [q.track] : ['kitchen', 'front'];
-    tracks.forEach((t) => {
-      h += `<div class="h2" style="color:${QUEST[t].color}">${QUEST[t].name}路線</div>`;
-      stagesOf(t).forEach((st, i) => { if (i) h += '<div class="road"></div>'; h += stageHtml(t, i, q && q.track === t ? q.level : null, t + i); });
+    if (questMsg) h += `<div class="pmsg ${questMsg[0] === '✅' ? 'good' : 'bad'}">${questMsg}</div>`;
+    h += `<div class="card sub" style="font-size:15px;line-height:1.6">💰 正職新進底薪 $${money(QPAY.base)}，每破一站 +$${QPAY.perStation}，六站共 +$${money(QPAY.perStation * 6)}。👑 店長起薪 $${money(QPAY.managerBase)}＋業績獎金，每月最高 $${money(QPAY.managerBonusMax)}。<br>每一站：點亮技能格 → 申請 → <b>現場主管</b>考核 → <b>老闆</b>考核，兩關都過才破關。</div>`;
+    [['front', '外場路線'], ['kitchen', '內場路線']].forEach(([t, label]) => {
+      h += `<div class="h2" style="color:${TRACK_COLOR[STATIONS[t][0].side]}">${label}</div>`;
+      STATIONS[t].forEach((st, i) => { if (i) h += '<div class="road"></div>'; h += stageHtml(st, q, i + 1); });
     });
-    if (q && QUEST[q.track]) {
-      const o = q.track === 'kitchen' ? 'front' : 'kitchen';
-      h += `<button class="lowlink" data-qother="1">${questOther ? '收起' : '看看'}${QUEST[o].name}路線的崗位</button>`;
-      if (questOther) stagesOf(o).forEach((st, i) => { if (i) h += '<div class="road"></div>'; h += stageHtml(o, i, null, o + i); });
-    }
+    h += `<div class="h2" style="color:${TRACK_COLOR['最終關']}">最終關</div>${stageHtml(BOSS_STAGE, q, '')}`;
     if (!virt && S.mySugs.length) h += `<div class="h2">我送出的建議</div><div class="card">${S.mySugs.slice().sort((a, b) => b.ts - a.ts).slice(0, 10).map((x) => `<div class="rq"><div class="t1"><span>${esc(x.station)}・${esc(x.cat)}</span><span class="st ${x.read ? 'st-ok' : 'st-wait'}">${x.read ? '主管已看' : '已送出'}</span></div><div class="t2">${esc(x.text)}</div></div>`).join('')}</div>`;
     if (myLevel() >= 4) h += questAdminHtml();
     return h + '</div>';
   }
   function questAdminHtml() {
     const emps = Object.values(S.emps).filter((e) => !e.virtual).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
-    const opt = (id) => { const q = S.quest[id] || {}, v = q.track ? q.track + ':' + q.level : '';
-      return `<option value="">未設定</option>${['kitchen', 'front'].map((t) => stagesOf(t).map((st, i) => `<option value="${t}:${i}" ${v === t + ':' + i ? 'selected' : ''}>${QUEST[t].name}・${st.name}</option>`).join('')).join('')}`; };
+    const edit = myLevel() >= 5;
     let h = `<div class="h2">👥 全員闖關進度</div><div class="card">`;
     emps.forEach((e) => {
-      const q = S.quest[e.id];
-      h += `<div class="slot"><div class="l">${esc(e.name)}<small>${q && QUEST[q.track] ? `${QUEST[q.track].name}・${esc(stageName(q.track, q.level))}・加給 +${money(raiseOf(q.track, q.level))}` : '未設定'}</small></div>
-        ${myLevel() >= 5 ? `<div class="r"><select data-qset="${esc(e.id)}" style="font-size:15px;padding:6px">${opt(e.id)}</select></div>` : ''}</div>`;
+      const q = questOf(e.id);
+      h += `<div class="rq"><div class="t1"><span>${esc(e.name)}${isPT(e.id) ? '（兼職）' : ''}</span><span class="sub" style="font-size:15px">${q.manager ? '店長' : `已破 ${q.learned.length} 站`}${isPT(e.id) ? '' : '・' + salaryTxt(q)}</span></div>
+        <div class="types">${ALL_ST.concat([BOSS_STAGE]).map((st) => { const on = st.manager ? q.manager : q.learned.includes(st.name); return `<button ${edit ? `data-qset="${esc(e.id)}|${esc(st.name)}"` : 'disabled'} class="${on ? 'on' : ''}" style="padding:6px 9px;font-size:15px">${esc(st.name)}</button>`; }).join('')}</div></div>`;
     });
-    return h + `</div>${myLevel() >= 5 ? '<div class="card sub">老闆可以直接設定每個人目前在哪一關（現有員工第一次要先設定起點）；改完要輸入 PIN。之後升級一律走「申請 → 現場主管 → 老闆」。</div>' : ''}`;
+    return h + `</div>${edit ? '<div class="card sub">老闆可以直接點每個人已經會的站（現有員工第一次要先設定）；點一下切換，要輸入 PIN。之後一律走「申請 → 現場主管 → 老闆」。</div>' : ''}`;
   }
-  function questApply() {
-    const q = myQuest(); if (!q) return;
-    const all = stagesOf(q.track), next = all[q.level + 1]; if (!next || questPending()) return;
-    if (!confirm(`確定要申請挑戰「${next.name}」嗎？\n會先由現場主管考核，再由老闆考核。`)) return;
-    const r = { kind: 'promo', empId: me, name: nameOf(me), track: q.track, fromLevel: q.level, toLevel: q.level + 1, fromName: all[q.level].name, toName: next.name, reason: '', status: 'pending', approvals: [], need: needOf('promo'), createdAt: new Date().toISOString(), ts: Date.now() };
-    window.saveReq(r).then(() => { questMsg = `✅ 已送出申請，等現場主管考核`; render(); }).catch(() => { questMsg = '❌ 沒有送出，請再試一次'; render(); });
+  function questApply(name) {
+    const q = questOf(me), st = stByName(name);
+    if (!st || questPending() || !nextOptions(q).includes(st)) return;
+    if (!confirm(`確定要申請挑戰「${name}」嗎？\n會先由現場主管考核，再由老闆考核。`)) return;
+    const req = { kind: 'promo', empId: me, name: nameOf(me), station: name, toName: name, learnedCount: q.learned.length, reason: '', status: 'pending', approvals: [], need: needOf('promo'), createdAt: new Date().toISOString(), ts: Date.now() };
+    window.saveReq(req).then(() => { questMsg = '✅ 已送出申請，等現場主管考核'; render(); }).catch(() => { questMsg = '❌ 沒有送出，請再試一次'; render(); });
+  }
+  // 核准破關（老闆第二關通過後呼叫）
+  function promoApproved(r) {
+    const q = questOf(r.empId), upd = { learned: q.learned, manager: q.manager, updatedAt: new Date().toISOString(), updatedBy: nameOf(me), history: ((S.quest[r.empId] || {}).history || []).concat([{ station: r.station, at: new Date().toISOString(), req: r.id }]) };
+    if (r.station === '店長') upd.manager = true; else if (!upd.learned.includes(r.station)) upd.learned = upd.learned.concat([r.station]);
+    return window.saveQuest(r.empId, upd);
+  }
+  function toggleSkill(v) {
+    const [st, i] = v.split('|'), q = questOf(me), cur = (q.skills[st] || []).slice(), n = +i;
+    const next = cur.includes(n) ? cur.filter((x) => x !== n) : cur.concat([n]);
+    window.saveQuest(me, { skills: Object.assign({}, q.skills, { [st]: next }) });
+  }
+  function adminToggle(v) {
+    const [id, st] = v.split('|'), q = questOf(id);
+    const upd = { learned: q.learned, manager: q.manager, started: true, updatedAt: new Date().toISOString(), updatedBy: nameOf(me) };
+    if (st === '店長') upd.manager = !q.manager; else upd.learned = q.learned.includes(st) ? q.learned.filter((x) => x !== st) : q.learned.concat([st]);
+    askPin(() => window.saveQuest(id, upd).then(() => toast(`✅ 已更新 ${nameOf(id)}`)));
   }
   function sugSend() {
-    const q = myQuest(), txt = (($('sugTxt') || {}).value || '').trim();
+    const txt = (($('sugTxt') || {}).value || '').trim();
     if (!txt) return toast('請先寫下建議內容');
-    const x = { empId: me, name: nameOf(me), track: q.track, level: q.level, station: stageName(q.track, q.level), cat: sugCat, text: txt, read: false, createdAt: new Date().toISOString(), ts: Date.now() };
+    const x = { empId: me, name: nameOf(me), station: sugStation, cat: sugCat, text: txt, read: false, createdAt: new Date().toISOString(), ts: Date.now() };
     window.saveSug(x).then(() => { sugOpen = false; questMsg = '✅ 建議已送出，主管會收到通知，謝謝你！'; render(); }).catch(() => toast('❌ 沒有送出，請再試一次'));
+  }
+
+  // ---------- 新人入職：認識泰膳娘（老闆原型 01）----------
+  const ONBOARD = ['讀完「我們的文化」與願景', '認識環境：走一圈外場、廚房、倉庫', '認識菜單：雙拼 A／B／C、套餐、飲料甜點', '看完請假制度', '看完服裝儀容規定', '寫下第一則「五感恩」'];
+  function introCardHtml() {
+    const q = questOf(me), n = q.onboard.length;
+    if (n >= ONBOARD.length) return '';
+    return `<button class="card" style="width:100%;text-align:left;border-color:#d63a2f" data-go="intro"><b style="font-size:19px">📘 認識泰膳娘・新人任務 ${n} / ${ONBOARD.length} ›</b><div class="sub" style="margin-top:4px">文化、請假制度、服裝儀容、五感恩</div></button>`;
+  }
+  function viewIntro() {
+    const q = questOf(me), virt = (S.emps[me] || {}).virtual;
+    let h = `<div class="big-date" style="font-size:24px">📘 認識泰膳娘</div>`;
+    h += `<div class="card" style="background:#1f1d1b;color:#fff;line-height:1.6"><div style="color:#f6c343;font-size:14px;font-weight:800">我們的文化</div>
+      <div style="font-size:22px;font-weight:900">以善念為根，美味為橋，溫柔的與世界交流鏈接</div>
+      <div style="margin-top:8px;font-size:15px">品牌標語：泰國香料・靈魂指揮家</div>
+      <div style="margin-top:6px;font-size:15px"><b>願景</b>　THAI ONE BENTO / TAIWAN POWER——做出台灣第一個泰式便當連鎖品牌，2031 年在台南開到 15 家店。</div></div>`;
+    if (!virt) h += `<div class="card"><b style="font-size:18px">第一天任務 ${q.onboard.length} / ${ONBOARD.length}</b>${ONBOARD.map((t, i) => `<label class="chk"><input type="checkbox" data-onb="${i}" ${q.onboard.includes(i) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`;
+    h += `<div class="card"><b style="color:#d63a2f">使命</b> <span class="pay">草稿</span><div style="margin-top:4px">用一個便當，把道地的泰國香料與溫度，準時送到每一張辦公桌。</div></div>`;
+    h += `<div class="card"><b style="color:#d63a2f">價值觀</b> <span class="pay">草稿</span><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>善念：先替客人與夥伴著想</li><li>美味：每一份都是同一個味道</li><li>承擔：自己的站自己顧好</li><li>感恩：每天說出五件感謝的事</li></ul></div>`;
+    h += `<div class="card"><b style="color:#d63a2f">請假制度</b><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>請假要<b>自己找到代班人</b>，找不到須老闆同意，否則以曠職計</li><li>事假提前 <b>3 天</b>、特休提前 <b>1 個月</b>排</li><li>病假須附診斷或就診證明</li></ul></div>`;
+    h += `<div class="card"><b style="color:#d63a2f">服裝儀容</b><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>不穿牛仔褲、不穿拖鞋（須包覆防滑鞋）</li><li>指甲修剪乾淨，不做美甲</li><li>不配戴飾品</li></ul></div>`;
+    if (!virt) h += `<div class="card"><b style="color:#d63a2f">今日五感恩</b><div class="sub">寫下今天想感謝的五件事，老闆和夥伴都看得到。</div><textarea id="gtTxt" rows="5" style="width:100%;font-size:17px;margin-top:8px" placeholder="1. 感謝……&#10;2. 感謝……"></textarea><button class="mbtn" data-gtsend="1">送出</button></div>`;
+    const list = S.thanks.slice().sort((a, b) => b.ts - a.ts).slice(0, 20);
+    if (list.length) h += `<div class="h2">大家的五感恩</div><div class="card">${list.map((x) => `<div class="rq"><div class="t1"><span>${esc(x.name)}</span><span class="sub" style="font-size:14px">${fmtD(x.date)}</span></div><div style="white-space:pre-wrap;font-size:16px;margin-top:4px">${esc(x.text)}</div></div>`).join('')}</div>`;
+    return h;
+  }
+  function toggleOnboard(i, on) {
+    const q = questOf(me), cur = q.onboard.filter((x) => x !== i);
+    window.saveQuest(me, { onboard: on ? cur.concat([i]) : cur });
+  }
+  function sendThanks() {
+    const t = (($('gtTxt') || {}).value || '').trim();
+    if (!t) return toast('請先寫下想感謝的事');
+    window.saveThanks({ empId: me, name: nameOf(me), text: t, date: isoOf(today0()), ts: Date.now() }).then(() => {
+      const q = questOf(me); if (!q.onboard.includes(5)) window.saveQuest(me, { onboard: q.onboard.concat([5]) });
+      toast('✅ 已送出，謝謝你的五感恩'); render();
+    }).catch(() => toast('❌ 沒有送出，請再試一次'));
   }
   function sugInboxHtml() {
     if (!S.sugs.length) return '';
@@ -1503,8 +1594,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest') && b.dataset.tab === 'mine') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     if (tab === 'close' && closeTab === 'form') updateCloseCalc();
@@ -1515,12 +1606,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   document.addEventListener('change', (e) => {
     if (e.target.id === 'cDate') { closeDate = e.target.value; closeMsg = ''; return render(); }
     if (e.target.id === 'rqPart') $('rf').dataset.part = e.target.checked ? 'yes' : 'no';
-    if (e.target.dataset.qset) {
-      const id = e.target.dataset.qset, v = e.target.value, prev = S.quest[id];
-      if (!v) { render(); return; }
-      const [track, lv] = v.split(':'), level = +lv;
-      return askPin(() => window.saveQuest(id, { track, level, updatedAt: new Date().toISOString(), updatedBy: nameOf(me), history: ((prev || {}).history || []).concat([{ level, name: stageName(track, level), at: new Date().toISOString(), by: nameOf(me), set: true }]) }).then(() => toast(`✅ ${nameOf(id)} 設為 ${QUEST[track].name}・${stageName(track, level)}`)));
-    }
+    if (e.target.dataset.onb != null) return toggleOnboard(+e.target.dataset.onb, e.target.checked);
   });
   document.addEventListener('click', (e) => {
     const sub = e.target.closest('[data-erepay],[data-erev],[data-edel]');
@@ -1578,9 +1664,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       planOpen = planOpen === b.dataset.plan ? '' : b.dataset.plan; return render();
     }
     if (b.dataset.qopen) { questOpen = questOpen === b.dataset.qopen ? '' : b.dataset.qopen; return render(); }
-    if (b.dataset.qother) { questOther = !questOther; return render(); }
-    if (b.dataset.qapply) return questApply();
-    if (b.dataset.sugopen) { sugOpen = !sugOpen; questMsg = ''; return render(); }
+    if (b.dataset.qapply) return questApply(b.dataset.qapply);
+    if (b.dataset.skill) return toggleSkill(b.dataset.skill);
+    if (b.dataset.qset) return adminToggle(b.dataset.qset);
+    if (b.dataset.gtsend) return sendThanks();
+    if (b.dataset.sugopen) { sugOpen = !(sugOpen && sugStation === b.dataset.sugopen); sugStation = b.dataset.sugopen; questMsg = ''; return render(); }
     if (b.dataset.sugcat) { sugCat = b.dataset.sugcat; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); return; }
     if (b.dataset.sugsend) return sugSend();
     if (b.dataset.sugread) return window.markSug(b.dataset.sugread, { read: true, readBy: nameOf(me), readAt: new Date().toISOString() }).then(() => toast('已標記看過'));
@@ -1663,6 +1751,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     S.quest = Object.assign({}, D.quest || {}); S.payCfg = D.payCfg || {}; let SUGS = (D.sugs || []).slice();
     const syncSugs = () => { S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me); render(); };
     window.saveQuest = (id, d) => { S.quest[id] = Object.assign({}, S.quest[id] || {}, d); render(); return Promise.resolve(); };
+    S.thanks = (D.thanks || []).slice(); window.saveThanks = (x) => { S.thanks.push(x); return Promise.resolve(); };
     window.saveSug = (x) => { SUGS.push(Object.assign({ id: 's' + SUGS.length }, x)); syncSugs(); return Promise.resolve(); };
     window.markSug = (id, u) => { Object.assign(SUGS.find((x) => x.id === id), u); syncSugs(); return Promise.resolve(); };
     const oldLoad2 = window.loadMine; window.loadMine = () => { oldLoad2(); syncSugs(); }; S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me);
@@ -1741,6 +1830,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       db.collection('tsn_config').doc('pay').onSnapshot((d) => { S.payCfg = d.exists ? d.data() : {}; render(); }, () => {});
       window.saveQuest = (id, d) => db.collection('tsn_quest').doc(id).set(d, { merge: true });
       window.saveSug = (x) => db.collection('tsn_suggestions').add(x);
+      db.collection('tsn_gratitude').orderBy('ts', 'desc').limit(30).onSnapshot((snap) => { S.thanks = snap.docs.map((d) => d.data()); render(); }, () => {});
+      window.saveThanks = (x) => db.collection('tsn_gratitude').add(x);
       window.markSug = (id, u) => db.collection('tsn_suggestions').doc(id).set(u, { merge: true });
       window.saveReq = (r) => db.collection('tsn_requests').add(Object.assign({}, r, { serverTs: FV.serverTimestamp() }));
       window.reviewPhoto = (id, u) => db.collection('tsn_punches').doc(id).set(u, { merge: true });
