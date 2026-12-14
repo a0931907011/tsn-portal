@@ -538,7 +538,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function stepTxt(r) {
     const a = (r.approvals || []).map((x) => `${esc(x.name)} 核准`).join(' → ');
     if (r.status === 'rejected') return `${a ? a + ' → ' : ''}${esc(r.rejectBy || '')} 不核准${r.rejectNote ? '：' + esc(r.rejectNote) : ''}`;
-    if (r.status === 'pending') return `${a ? a + ' → ' : ''}等待${nextLevel(r) >= 5 ? '老闆' : '主管'}審核`;
+    if (r.status === 'pending') return `${a ? a + ' → ' : ''}等待${nextLevel(r) >= 5 ? '老闆核准' : '審核教育部審核'}`;
     return a;
   }
   function compBalance() {
@@ -600,7 +600,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="sub lvonly" style="margin-top:10px">特休剩 ${anRemain == null ? '（還沒有到職日）' : anRemain + ' 天'}・補休剩 ${compBalance()} 小時</div>`;
     if (reqMsg) h += `<div class="pmsg ${reqMsgCls}">${reqMsg}</div>`;
     h += `<button class="mbtn" id="rqSend" ${reqBusy ? 'disabled' : ''}>${reqBusy ? '送出中…' : '送出申請'}</button></div>`;
-    h += `<div class="card sub">${reqKind === 'ot' ? '加班要先由總部主管、再由老闆核准。' : '請假由淑德審核、再由老闆核准；核准後班表會自動改成休假（部分時段不會改班表）。'}病假請保留就醫證明，事後交給主管。</div>`;
+    h += `<div class="card sub">${reqKind === 'ot' ? '加班先經「審核教育部」審核（目前由淑德代理），再由老闆核准。' : '請假先經「審核教育部」審核（目前由淑德代理），再由老闆核准；核准後班表會自動改成休假（部分時段不會改班表）。'}病假請保留就醫證明，事後交給主管。</div>`;
     if (reqKind === 'ot') {
       const ots = S.myPunches.filter((p) => p.status === '超時').slice(-5).reverse();
       if (ots.length) h += `<div class="h2">最近打卡超時（點一下自動帶入）</div><div class="card">${ots.map((p) => `<button class="slot" style="width:100%" data-otfill="${esc(p.date)}|${esc(p.sched || '')}|${esc(p.time || '')}"><span class="l">${fmtD(p.date)}<small>班表 ${esc(p.sched || '')} 下班・打卡 ${esc(p.time || '')}</small></span><span class="st st-ot">超時 ${p.diffMin} 分</span></button>`).join('')}</div>`;
