@@ -177,6 +177,18 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 .qa{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
 .qa button{background:var(--brand);color:#fff;border-radius:16px;padding:16px 10px;font-size:19px;font-weight:800}
 .qa button.ot{background:#6b35b8}
+.qa.one{grid-template-columns:1fr}
+.quest .stg{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:14px;border-radius:16px;border:2px solid var(--bd);background:#fff;margin-top:10px}
+.quest .stg .ic{font-size:30px;line-height:1}
+.quest .stg b{font-size:20px}
+.quest .stg.done{background:#eef7f1;border-color:#9fd1b3}
+.quest .stg.cur{border-color:var(--brand);box-shadow:0 0 0 3px rgba(18,55,42,.12)}
+.quest .stg.lock{opacity:.62}
+.quest .pay{display:inline-block;margin-left:6px;padding:1px 9px;border-radius:999px;background:#fff3d6;color:#8a5a00;font-size:15px;font-weight:800}
+.quest .det{margin:6px 4px 0 46px;font-size:16px;line-height:1.6}
+.quest .det ul{margin:4px 0 0;padding-left:20px}
+.quest .road{width:4px;height:14px;background:var(--bd);margin:0 0 0 28px}
+.lowlink{display:block;margin:26px auto 8px;color:var(--muted,#888);font-size:15px;text-decoration:underline;background:none}
 .badge{display:inline-block;min-width:24px;padding:0 7px;border-radius:999px;background:#d63a2f;color:#fff;font-size:15px;font-weight:800;text-align:center;margin-left:6px}
 .types{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
 .types button{padding:10px 14px;border-radius:12px;border:2px solid var(--bd);background:#fff;font-size:17px;font-weight:800}
@@ -296,7 +308,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const locClass = (l) => ['麻豆', '台積電', '六甲'].includes(l) ? 'loc-' + l : 'loc-other';
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 
-  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], ready: { emps: false, shifts: false }, err: '' };
+  const S = { emps: {}, shifts: {}, events: {}, anns: [], orders: [], punches: [], geo: {}, portalEmps: [], plans: [], sales: {}, closes: {}, cash: [], exps: [], cashCfg: {}, cfg: {}, profile: null, myAnnual: [], myPunches: [], myReqs: [], pend: [], photoPunches: [], quest: {}, sugs: [], mySugs: [], payCfg: {}, ready: { emps: false, shifts: false }, err: '' };
   const SITE = { madou: '麻豆', liujia: '六甲', motech: '茂迪', truck: '餐車', tsmc: '台積電' };
   const isoOf = (d) => d.toLocaleDateString('sv');
   let tab = 'today', shopDay = today0(), shopLoc = '全部', mineView = 'list';
@@ -318,6 +330,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const VIRTUAL_EMPS = [{ id: 'boss_digua', name: '地瓜', role: '老闆', virtual: true }, { id: 'admin_cherry', name: 'Cherry', role: '最高管理員', virtual: true }];
   const addVirtual = () => VIRTUAL_EMPS.forEach((e) => { S.emps[e.id] = e; });
   const myLevel = () => APPROVERS[me] || 1;
+  // 人員規則（負責人與老闆 2026-12-14 確認）
+  const RESIGNED = ['x4Z0fPDqiRyPsKkdViGp']; // 世意（已離職）：名單、排休分組都不顯示
+  const NO_SCHED_OFF = ['cyp5GSYpv1n38166jKxU', '9iHXkjUmUq2yyoWThO1n', 'emp_1781747033210']; // 阿香、如如、辰辰：正職，可以請假、不能排休
+  const WEEKEND_LIMIT = { ids: ['LFmfLVtK1Ck6gnPSirRj', 'emp_1793923812983', 'emp_1796688561084'], max: 2 }; // 佳錡、昭容、昱心：一個月假日（六日）排休最多 2 天
+  const PART_TIMERS = ['m0CbSbDDKdwscdmHtx6L', 'ulTfidsE9qjNuKO21qZM', 'xg6mAbuqL4CKNs1j4WgB', 'QJ15Djx3X0671no27eQ0', 'j8SHaJ4lCP7niwQ1HXwm', 'emp_1787894751586', 'cy4DqYgJawfpGafCNKdG', 'qfMaFZwYBvBwEGCrNXBt']; // 芬姐、阿妹、淽杺、雅柔、詩婷、慧雯、憬霖、鴻櫻
+  const PT_CAP = 26000; // 兼職一個月薪資上限
+  const dropResigned = () => RESIGNED.forEach((id) => { delete S.emps[id]; });
 
   function segHtml(g, big) {
     return `<div class="seg ${locClass(g.loc)}"><div class="t">${esc(g.a)}–${esc(g.b)}</div><div class="meta"><span class="chip">${esc(g.loc)}</span>${g.st ? `<span class="chip">${esc(g.st)}</span>` : ''}${g.note ? `<span class="note">📌 ${esc(g.note)}</span>` : ''}</div></div>`;
@@ -354,6 +373,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return `<div class="big-date">${t.getMonth() + 1}月${t.getDate()}日（${W[t.getDay()]}）</div>
       <div class="sub" style="margin:0 4px">${esc(nameOf(me))}，${lead}</div>
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
+      ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
+      ${S.emps[me] && !S.emps[me].virtual ? questCardHtml() : ''}
       <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
@@ -369,7 +390,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     let h = `<div class="big-date" style="font-size:24px">${esc(nameOf(me))} 的資料</div>`;
     if (APPROVERS[me]) h += approvalsHtml();
     if (!(S.emps[me] || {}).virtual) {
-      h += `${statsHtml()}<div class="qa"><button data-req="leave">📝 我要請假</button><button class="ot" data-req="ot">⏰ 申請加班</button></div>`;
+      h += `${statsHtml()}${ptCapHtml(me)}${questCardHtml()}<div class="qa one"><button class="ot" data-req="ot">⏰ 申請加班</button></div>`;
       h += myReqsHtml();
     }
     h += `<div class="h2">接下來 14 天的班</div>`;
@@ -381,6 +402,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       else body = segsOf(s).map((g) => `<div class="line"><span class="t">${esc(g.a)}–${esc(g.b)}</span><span class="chip ${locClass(g.loc)}">${esc(g.loc)}</span>${g.st ? `<span class="chip ${locClass(g.loc)}">${esc(g.st)}</span>` : ''}${g.note ? `<span class="note">📌${esc(g.note)}</span>` : ''}</div>`).join('') || `<div class="line sub">上班（時間未填）</div>`;
       h += `<div class="card day ${i === 0 ? 'today' : ''} ${we ? 'we' : ''}"><div class="d"><b>${d.getDate()}</b><span>${i === 0 ? '今天' : '週' + W[d.getDay()]}</span></div><div class="body">${body}${eventHtml(d)}</div></div>`;
     }
+    // 老闆希望「請假」放在不明顯的位置
+    if (!(S.emps[me] || {}).virtual) h += `<button class="lowlink" data-req="leave">請假申請（需先找好代班人員）</button>`;
     return h;
   }
 
@@ -435,7 +458,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     // 淑德主要在六甲內勤，但要支援麻豆外場，所以三人同組：一天只能有一人休
     { name: '麻豆外場（含淑德支援）', cap: 1, members: ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt', 'POD2c9T00lWXiG7zfQg1'] },      // 佳錡、鴻櫻、淑德
     { name: '麻豆內外場機動', cap: 2, members: ['QJ15Djx3X0671no27eQ0', 'emp_1796688561084', 'emp_1787894751586'] },                     // 雅柔、昱心、慧雯
-    { name: '台積電・茂迪', cap: 2, members: ['xg6mAbuqL4CKNs1j4WgB', 'emp_1781747033210', 'm0CbSbDDKdwscdmHtx6L', 'x4Z0fPDqiRyPsKkdViGp'] } // 淽杺、辰辰、芬姐、世意
+    { name: '台積電・茂迪', cap: 2, members: ['xg6mAbuqL4CKNs1j4WgB', 'emp_1781747033210', 'm0CbSbDDKdwscdmHtx6L'] } // 淽杺、辰辰、芬姐（世意已離職）
   ];
   function myGroup() {
     const gs = (S.cfg && S.cfg.groups) || LEAVE_GROUPS;
@@ -460,6 +483,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const c = lvCfg(), m = lvMonth(), open = lvOpen(), picks = myPicks();
     const dim = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
     let h = `<div class="big-date" style="font-size:24px">${m.getMonth() + 1} 月排休登記</div>`;
+    if (NO_SCHED_OFF.includes(me)) return h + `<div class="card" style="font-size:18px;line-height:1.6">🔒 你的職務<b>不開放自己排休</b>，休假由主管排班。<div class="sub" style="margin-top:8px">有事要休息，可以到「我的」最下面的「請假申請」，並找好代班的人。</div></div>`;
+    if (WEEKEND_LIMIT.ids.includes(me)) h += `<div class="card sub" style="font-size:17px">📌 你的規定：一個月<b>假日（星期六、日）最多排休 ${WEEKEND_LIMIT.max} 天</b>，目前選了 ${weekendPicks().length} 天。</div>`;
     h += `<div class="card"><div class="lvbar"><span>我選了</span><span><span class="n">${picks.length}</span> / ${c.maxDays} 天</span></div>`;
     h += open ? `<div class="sub" style="margin-top:6px">✅ 開放中：每月 ${c.open}–${c.close} 日可登記下個月排休。點日期就能選，再點一次取消。</div>`
       : `<div class="pmsg bad" style="margin-top:8px">🔒 現在不能登記。每月 <b>${c.open}–${c.close} 日</b>才開放登記下個月的排休。</div>`;
@@ -484,8 +509,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="card sub">💡 跨點支援、特休、病假、事假請直接找主管登記。登記截止後由主管排班，排休結果以排班表為準。</div>`;
     return h;
   }
+  const weekendPicks = () => myPicks().filter((k) => { const d = keyDate(k).getDay(); return d === 0 || d === 6; });
   function tapLeave(k) {
     if (lvBusy) return;
+    if (NO_SCHED_OFF.includes(me)) return;
     const c = lvCfg(), r = myRec(k), others = sameRoleOff(k), d = keyDate(k);
     const label = `${d.getMonth() + 1}/${d.getDate()}`;
     const say = (msg, cls) => { lvMsg = msg; lvMsgCls = cls; render(); };
@@ -499,13 +526,14 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (r && (r.leaveType === 'madou_off' || r.leaveType === 'liujia_off')) return say(`${label} 是店休日，不用排休`, 'bad');
     if (r && r.leaveType === 'work' && segsOf(r).length) return say(`${label} 主管已經排你上班了，要休假請找主管`, 'bad');
     if (others.length >= myGroup().cap) return say(`⛔ ${label} 同組已經有 ${others.map((s) => nameOf(s.empId)).join('、')} 排休，額滿了，請選別天`, 'bad');
+    if (WEEKEND_LIMIT.ids.includes(me) && (d.getDay() === 0 || d.getDay() === 6) && weekendPicks().length >= WEEKEND_LIMIT.max) return say(`⛔ 你一個月假日（六、日）最多排休 ${WEEKEND_LIMIT.max} 天，已經選滿了。請改選平日，或先取消已選的假日`, 'bad');
     if (myPicks().length >= c.maxDays) return say(`⛔ 你已經選滿 ${c.maxDays} 天了。要換日期，請先點已選的日期取消`, 'bad');
     lvBusy = true;
     window.leaveRequest(k).then(() => { lvBusy = false; say(`✅ 已登記 ${label}（${W[d.getDay()]}）排休`, 'good'); })
       .catch((e) => { lvBusy = false; say('⛔ ' + errText(e), 'bad'); });
   }
   function errText(e) {
-    const m = { full: '這天同組剛好被別人選走，額滿了，請選別天', scheduled: '主管已經排你這天上班了', already: '這天你已經是休假', max: '你已經選滿天數了', notmine: '這筆不是你自己登記的，不能取消' };
+    const m = { full: '這天同組剛好被別人選走，額滿了，請選別天', scheduled: '主管已經排你這天上班了', already: '這天你已經是休假', max: '你已經選滿天數了', notmine: '這筆不是你自己登記的，不能取消', nosched: '你的職務不開放自己排休' };
     return m[e && e.message] || (e && e.code === 'unavailable' ? '網路不穩，請再按一次' : '請稍後再試');
   }
   function leaveDoc(k) {
@@ -533,12 +561,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function reqSummary(r) {
     if (r.kind === 'ot') return `⏰ 加班 ${fmtD(r.date)} ${esc(r.from)}–${esc(r.to)}・${hrs(r.hours)}・${r.pay === 'comp' ? '換補休' : '領加班費'}`;
     const range = r.dateFrom === r.dateTo ? fmtD(r.dateFrom) : `${fmtD(r.dateFrom)} ～ ${fmtD(r.dateTo)}`;
-    return `🌴 ${esc(LEAVE_KINDS[r.leaveKind] || '請假')} ${range}${r.partial ? ` ${esc(r.from)}–${esc(r.to)}` : ''}・${r.days ? r.days + ' 天' : hrs(r.hours)}`;
+    if (r.kind === 'promo') return `🎮 申請闖關：${esc(r.fromName || '')} → <b>${esc(r.toName || '')}</b>`;
+    return `🌴 ${esc(LEAVE_KINDS[r.leaveKind] || '請假')} ${range}${r.partial ? ` ${esc(r.from)}–${esc(r.to)}` : ''}・${r.days ? r.days + ' 天' : hrs(r.hours)}${r.subName ? `<br><span style="color:#1d6fd1">代班人員：${esc(r.subName)}</span>` : ''}`;
   }
   function stepTxt(r) {
     const a = (r.approvals || []).map((x) => `${esc(x.name)} 核准`).join(' → ');
     if (r.status === 'rejected') return `${a ? a + ' → ' : ''}${esc(r.rejectBy || '')} 不核准${r.rejectNote ? '：' + esc(r.rejectNote) : ''}`;
-    if (r.status === 'pending') return `${a ? a + ' → ' : ''}等待${nextLevel(r) >= 5 ? '老闆核准' : '審核教育部審核'}`;
+    if (r.status === 'pending') return `${a ? a + ' → ' : ''}等待${nextLevel(r) >= 5 ? '老闆' + (r.kind === 'promo' ? '第二關考核' : '核准') : (r.kind === 'promo' ? '現場主管第一關考核' : '審核教育部審核')}`;
     return a;
   }
   function compBalance() {
@@ -556,7 +585,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         <div class="t2">${r.reason ? '事由：' + esc(r.reason) + '<br>' : ''}${stepTxt(r)}</div>
         ${r.kind === 'leave' ? (r.proof ? '<div class="t2">📎 已附證明</div>' : (r.leaveKind === 'sick' ? '<div class="t2" style="color:#b03030;font-weight:700">⚠️ 還沒上傳就醫證明</div>' : '')) : ''}
         ${(r.status === 'pending' || r.status === 'approved') && r.kind === 'leave' ? `<div class="acts">${r.status === 'pending' ? `<button class="cx" data-cancel-req="${esc(r.id)}">取消申請</button>` : ''}<button class="cx" data-proof-req="${esc(r.id)}">📎 ${r.proof ? '換證明' : '補上傳證明'}</button></div>` : ''}
-        ${r.status === 'pending' && r.kind === 'ot' ? `<div class="acts"><button class="cx" data-cancel-req="${esc(r.id)}">取消申請</button></div>` : ''}</div>`;
+        ${r.status === 'pending' && r.kind !== 'leave' ? `<div class="acts"><button class="cx" data-cancel-req="${esc(r.id)}">取消申請</button></div>` : ''}</div>`;
     });
     return h + '</div>';
   }
@@ -565,10 +594,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
     const list = pendingForMe(), ph = S.photoPunches.filter((p) => !p.reviewed);
+    let pre = sugInboxHtml() + ptCapAllHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
-      h += `<div class="rq"><div class="t1"><span>${esc(r.name)}</span><span class="st st-wait">${r.kind === 'ot' ? '加班' : '請假'}</span></div>
+      h += `<div class="rq"><div class="t1"><span>${esc(r.name)}</span><span class="st st-wait">${r.kind === 'ot' ? '加班' : r.kind === 'promo' ? '闖關' : '請假'}</span></div>
         <div style="font-size:17px;font-weight:700;margin-top:4px">${reqSummary(r)}</div>
         <div class="t2">${r.reason ? '事由：' + esc(r.reason) + '<br>' : ''}${(r.approvals || []).length ? stepTxt(r) + '<br>' : ''}申請時間 ${r.ts ? (() => { const d = new Date(r.ts); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })() : ''}</div>
         ${r.kind === 'leave' ? (r.proof ? `<img src="${esc(r.proof)}" alt="證明">` : (r.leaveKind === 'sick' ? '<div class="t2" style="color:#b03030;font-weight:700">⚠️ 還沒上傳就醫證明</div>' : '')) : ''}
@@ -580,7 +610,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         ${p.photo ? `<img src="${esc(p.photo)}" alt="打卡照片">` : ''}
         <div class="acts"><button data-ok-photo="${esc(p.id)}">✅ 確認打卡</button><button class="no" data-no-photo="${esc(p.id)}">不認可</button></div></div>`;
     });
-    return h + '</div>';
+    return h + '</div>' + pre;
   }
   function viewReq() {
     const pf = reqPrefill || {}, t = isoOf(today0());
@@ -596,6 +626,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="fld otonly"><label>加班日期</label><input type="date" id="otDate" value="${esc(pf.date || t)}"></div>`;
     h += `<div class="fld partonly otonly"><label>時間</label><div class="row"><input type="time" id="rqT1" value="${esc(pf.from || '')}"><span>到</span><input type="time" id="rqT2" value="${esc(pf.to || '')}"></div></div>`;
     h += `<div class="fld otonly"><label>加班要換成</label><select id="otPay"><option value="pay">加班費</option><option value="comp">補休（以後可以請補休）</option></select></div>`;
+    const subs = Object.values(S.emps).filter((e) => e.id !== me && !e.virtual).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    h += `<div class="fld lvonly"><label>代班人員（必填，請先找好人）</label><select id="rqSub"><option value="">— 請選擇 —</option>${subs.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></div>`;
     h += `<div class="fld"><label>事由</label><textarea id="rqWhy" rows="3" placeholder="${reqKind === 'ot' ? '例如：訂單多、同事請假代班' : '例如：家裡有事、看醫生'}">${esc(pf.reason || '')}</textarea></div>`;
     h += `<div class="sub lvonly" style="margin-top:10px">特休剩 ${anRemain == null ? '（還沒有到職日）' : anRemain + ' 天'}・補休剩 ${compBalance()} 小時</div>`;
     if (reqMsg) h += `<div class="pmsg ${reqMsgCls}">${reqMsg}</div>`;
@@ -637,7 +669,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if (!d1 || !d2) return say('請選日期');
       if (d2 < d1) return say('結束日期不能比開始日期早');
       if ((lk === 'personal' || lk === 'other') && !base.reason) return say('請寫請假事由');
-      r = Object.assign(base, { kind: 'leave', leaveKind: lk, dateFrom: isoOf(d1), dateTo: isoOf(d2), partial: part, need: needOf('leave') });
+      const sub = v('rqSub');
+      if (!sub) return say('請先找好代班人員，並在「代班人員」選他');
+      r = Object.assign(base, { kind: 'leave', leaveKind: lk, dateFrom: isoOf(d1), dateTo: isoOf(d2), partial: part, need: needOf('leave'), subId: sub, subName: nameOf(sub) });
       if (reqProof) r.proof = reqProof;
       if (part) {
         const a = toMin(v('rqT1')), b = toMin(v('rqT2'));
@@ -667,11 +701,146 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       const ap = (r.approvals || []).concat([{ by: me, name: nameOf(me), level: myLevel(), at: new Date().toISOString() }]);
       const upd = ok ? { approvals: ap } : { status: 'rejected', rejectBy: nameOf(me), rejectNote: note || '', decidedAt: new Date().toISOString() };
       if (ok) { const tmp = Object.assign({}, r, upd); if (!nextLevel(tmp)) { upd.status = 'approved'; upd.decidedAt = new Date().toISOString(); } }
-      window.updateReq(r, upd).then(() => toast(ok ? (upd.status === 'approved' ? '✅ 已核准' : '✅ 已核准，轉給老闆') : '已退回')).catch(() => toast('❌ 沒有存進去，請再試一次'));
+      window.updateReq(r, upd).then(() => { if (r.kind === 'promo' && upd.status === 'approved') return window.saveQuest(r.empId, { track: r.track, level: r.toLevel, updatedAt: new Date().toISOString(), updatedBy: nameOf(me), history: ((S.quest[r.empId] || {}).history || []).concat([{ level: r.toLevel, name: r.toName, at: new Date().toISOString(), req: r.id }]) }); }).then(() => toast(ok ? (upd.status === 'approved' ? '✅ 已核准' : '✅ 已核准，轉給老闆') : '已退回')).catch(() => toast('❌ 沒有存進去，請再試一次'));
     });
     if (ok) return go();
     const note = prompt(`不核准 ${r.name} 的申請，原因（可以不填）：`, '');
     if (note !== null) go(note);
+  }
+
+  // ---------- 闖關（職涯關卡）----------
+  // 依老闆提供的架構：剛到職從「砧板」（內場）或「服務員」（外場）開始，依序闖關，每過一關有薪資加給。
+  // 每一關要先提出申請 → 第一關：現場主管考核 → 第二關：老闆考核，兩關都過才升級。
+  const QUEST = {
+    kitchen: { name: '內場', color: '#b8860b', stations: [
+      { name: '砧板', add: 500, role: '廚房食材供給、後場清潔及備餐', work: ['煮飯', '切菜', '洗菜', '備菜', '處理鱸魚、中卷、蝦子', '蒸魚', '洗碗、洗碗機', '後場設備維護'] },
+      { name: '湯台', add: 500, role: '湯台餐點製作及品質維護管理、湯台所需原物料庫存管理', work: ['煮湯', '煎蛋', '煮綠咖哩雞', '做涼拌系列餐點', '盤點湯台所需食材庫存', '盤點湯台所需外帶包材庫存', '湯台及周遭環境維護管理'] },
+      { name: '炸台', add: 500, role: '炸台餐點製作及品質維護管理、炸台所需原物料庫存管理', work: ['炸物餐點製作', '醬料調製', '盤點炸台所需食材庫存', '盤點炸台所需外帶包材庫存', '炸台及周遭環境維護管理'] }
+    ] },
+    front: { name: '外場', color: '#1d6fd1', stations: [
+      { name: '服務員', add: 0, role: '接待客人，提供客人所需要的服務', work: ['送餐點', '收桌子', '包便當', '打掃外場環境', '維護環境整潔'] },
+      { name: '飲料吧台', add: 500, role: '調製飲品、推廣促銷', work: ['調製各式飲品', '送餐、收桌', '盤點飲料吧檯原物料庫存', '維護吧檯工作區域整潔'] },
+      { name: '櫃檯', add: null, role: '接收及紀錄訂單訊息、收銀結帳作業管理、協助客人解決問題、店務資金及行政管理', work: ['接收及紀錄訂單訊息（記錄後到平台上，大家同步看得到）', '收銀結帳作業管理（之後放操作影片給新人看）', '協助客人解決問題，提高顧客滿意度', '在內網輸入收支數字，自動帶出損益表'] }
+    ] }
+  };
+  const BOSS_STAGE = { name: '店長', bonus: 50000, role: '帶領團隊訂定目標、衝高營業額、管理門市資金、優化工作流程', work: ['帶領團隊訂定目標', '衝高營業額', '管理門市資金', '優化工作流程', '管理及回報日、週、月報表'] };
+  const SUG_CATS = ['建議', '優化流程', '不順的地方', '需要修改'];
+  const stagesOf = (track) => QUEST[track] ? QUEST[track].stations.concat([BOSS_STAGE]) : [];
+  const stageName = (track, lv) => (stagesOf(track)[lv] || {}).name || '';
+  const payTxt = (st) => st.bonus ? `高額獎金 +${money(st.bonus)}` : st.add == null ? '加給待老闆公布' : st.add ? `+${st.add}` : '基本底薪';
+  const raiseOf = (track, lv) => stagesOf(track).slice(0, lv + 1).reduce((a, st) => a + (st.add || 0), 0);
+  let questOpen = '', questOther = false, sugOpen = false, sugCat = '建議', questMsg = '', questEditAll = false;
+  const myQuest = () => S.quest[me] || null;
+  const questPending = () => S.myReqs.find((r) => r.kind === 'promo' && r.status === 'pending');
+  function questCardHtml() {
+    const q = myQuest();
+    if (!q || !QUEST[q.track]) return `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 我的闖關地圖 ›</b><div class="sub" style="margin-top:4px">看每個崗位的職責和工作內容</div></button>`;
+    const all = stagesOf(q.track), st = all[q.level] || {};
+    return `<button class="card" style="width:100%;text-align:left" data-go="quest"><span class="sub" style="font-size:16px;font-weight:700">🎮 我的闖關・${esc(QUEST[q.track].name)}</span>
+      <div style="font-size:24px;font-weight:900;margin-top:2px">第 ${q.level + 1} 關：${esc(st.name || '')} <small style="font-size:16px">›</small></div>
+      <div style="display:flex;gap:4px;margin-top:8px">${all.map((x, i) => `<span style="flex:1;height:8px;border-radius:4px;background:${i <= q.level ? QUEST[q.track].color : '#e6e0d6'}"></span>`).join('')}</div></button>`;
+  }
+  function stageHtml(track, i, cur, key) {
+    const st = stagesOf(track)[i], done = cur != null && i < cur, now = cur === i, lock = cur == null || i > cur;
+    const open = questOpen === key;
+    let h = `<button class="stg ${done ? 'done' : now ? 'cur' : 'lock'}" data-qopen="${key}"><span class="ic">${done ? '✅' : now ? '🚩' : st === BOSS_STAGE ? '👑' : '🔒'}</span><span style="flex:1"><b>${i === stagesOf(track).length - 1 ? '最終關' : '第 ' + (i + 1) + ' 關'}：${esc(st.name)}</b><span class="pay">${payTxt(st)}</span>
+      <div class="sub" style="margin-top:3px">${now ? '👉 你目前在這一關' : done ? '已通過' : '還沒解鎖'}・點一下看職責 ${open ? '▴' : '▾'}</div></span></button>`;
+    if (open) h += `<div class="det"><b>職責與角色</b><div>${esc(st.role)}</div><b>工作內容</b><ul>${st.work.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
+    return h;
+  }
+  function viewQuest() {
+    const q = myQuest(), virt = (S.emps[me] || {}).virtual;
+    let h = `<div class="quest"><div class="big-date" style="font-size:24px">🎮 闖關地圖</div>`;
+    h += `<div class="card sub" style="font-size:16px;line-height:1.6">剛到職從<b>內場「砧板」</b>或<b>外場「服務員」</b>開始，依順序一關一關闖。要到下一關：<b>提出申請 → 第一關 現場主管考核 → 第二關 老闆考核</b>，兩關都通過才升級，領到該關的薪資加給。</div>`;
+    if (questMsg) h += `<div class="pmsg ${questMsg[0] === '✅' ? 'good' : 'bad'}">${questMsg}</div>`;
+    if (!virt) {
+      if (!q || !QUEST[q.track]) h += `<div class="card" style="font-size:17px">⏳ 主管還沒幫你設定目前的關卡。下面可以先看每個崗位的職責和工作內容。</div>`;
+      else {
+        const all = stagesOf(q.track), next = all[q.level + 1], pend = questPending();
+        h += `<div class="card"><div class="sub" style="font-size:16px">${esc(QUEST[q.track].name)}路線・目前</div><div style="font-size:28px;font-weight:900">第 ${q.level + 1} 關 ${esc(all[q.level].name)}</div>
+          <div class="sub" style="margin-top:2px">目前累計加給 +${money(raiseOf(q.track, q.level))}${all[q.level] === BOSS_STAGE ? '・店長獎金另計' : ''}</div>`;
+        if (pend) h += `<div class="pmsg">📨 已申請挑戰「${esc(pend.toName)}」，${stepTxt(pend)}</div>`;
+        else if (next) h += `<button class="mbtn" data-qapply="1">🚩 申請挑戰下一關：${esc(next.name)}</button>`;
+        else h += `<div class="pmsg good">🏆 你已經是最高關卡了！</div>`;
+        h += `<button class="mbtn gray" data-sugopen="1">💡 對「${esc(all[q.level].name)}」提建議</button>`;
+        if (sugOpen) h += `<div class="fld"><div class="types">${SUG_CATS.map((c) => `<button data-sugcat="${c}" class="${c === sugCat ? 'on' : ''}">${c}</button>`).join('')}</div>
+          <textarea id="sugTxt" rows="4" placeholder="例如：哪裡做起來不順、哪個流程可以更快、什麼東西需要修改"></textarea><button class="mbtn" data-sugsend="1">送出建議（主管會收到通知）</button></div>`;
+        h += '</div>';
+      }
+    }
+    const tracks = q && QUEST[q.track] ? [q.track] : ['kitchen', 'front'];
+    tracks.forEach((t) => {
+      h += `<div class="h2" style="color:${QUEST[t].color}">${QUEST[t].name}路線</div>`;
+      stagesOf(t).forEach((st, i) => { if (i) h += '<div class="road"></div>'; h += stageHtml(t, i, q && q.track === t ? q.level : null, t + i); });
+    });
+    if (q && QUEST[q.track]) {
+      const o = q.track === 'kitchen' ? 'front' : 'kitchen';
+      h += `<button class="lowlink" data-qother="1">${questOther ? '收起' : '看看'}${QUEST[o].name}路線的崗位</button>`;
+      if (questOther) stagesOf(o).forEach((st, i) => { if (i) h += '<div class="road"></div>'; h += stageHtml(o, i, null, o + i); });
+    }
+    if (!virt && S.mySugs.length) h += `<div class="h2">我送出的建議</div><div class="card">${S.mySugs.slice().sort((a, b) => b.ts - a.ts).slice(0, 10).map((x) => `<div class="rq"><div class="t1"><span>${esc(x.station)}・${esc(x.cat)}</span><span class="st ${x.read ? 'st-ok' : 'st-wait'}">${x.read ? '主管已看' : '已送出'}</span></div><div class="t2">${esc(x.text)}</div></div>`).join('')}</div>`;
+    if (myLevel() >= 4) h += questAdminHtml();
+    return h + '</div>';
+  }
+  function questAdminHtml() {
+    const emps = Object.values(S.emps).filter((e) => !e.virtual).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    const opt = (id) => { const q = S.quest[id] || {}, v = q.track ? q.track + ':' + q.level : '';
+      return `<option value="">未設定</option>${['kitchen', 'front'].map((t) => stagesOf(t).map((st, i) => `<option value="${t}:${i}" ${v === t + ':' + i ? 'selected' : ''}>${QUEST[t].name}・${st.name}</option>`).join('')).join('')}`; };
+    let h = `<div class="h2">👥 全員闖關進度</div><div class="card">`;
+    emps.forEach((e) => {
+      const q = S.quest[e.id];
+      h += `<div class="slot"><div class="l">${esc(e.name)}<small>${q && QUEST[q.track] ? `${QUEST[q.track].name}・${esc(stageName(q.track, q.level))}・加給 +${money(raiseOf(q.track, q.level))}` : '未設定'}</small></div>
+        ${myLevel() >= 5 ? `<div class="r"><select data-qset="${esc(e.id)}" style="font-size:15px;padding:6px">${opt(e.id)}</select></div>` : ''}</div>`;
+    });
+    return h + `</div>${myLevel() >= 5 ? '<div class="card sub">老闆可以直接設定每個人目前在哪一關（現有員工第一次要先設定起點）；改完要輸入 PIN。之後升級一律走「申請 → 現場主管 → 老闆」。</div>' : ''}`;
+  }
+  function questApply() {
+    const q = myQuest(); if (!q) return;
+    const all = stagesOf(q.track), next = all[q.level + 1]; if (!next || questPending()) return;
+    if (!confirm(`確定要申請挑戰「${next.name}」嗎？\n會先由現場主管考核，再由老闆考核。`)) return;
+    const r = { kind: 'promo', empId: me, name: nameOf(me), track: q.track, fromLevel: q.level, toLevel: q.level + 1, fromName: all[q.level].name, toName: next.name, reason: '', status: 'pending', approvals: [], need: needOf('promo'), createdAt: new Date().toISOString(), ts: Date.now() };
+    window.saveReq(r).then(() => { questMsg = `✅ 已送出申請，等現場主管考核`; render(); }).catch(() => { questMsg = '❌ 沒有送出，請再試一次'; render(); });
+  }
+  function sugSend() {
+    const q = myQuest(), txt = (($('sugTxt') || {}).value || '').trim();
+    if (!txt) return toast('請先寫下建議內容');
+    const x = { empId: me, name: nameOf(me), track: q.track, level: q.level, station: stageName(q.track, q.level), cat: sugCat, text: txt, read: false, createdAt: new Date().toISOString(), ts: Date.now() };
+    window.saveSug(x).then(() => { sugOpen = false; questMsg = '✅ 建議已送出，主管會收到通知，謝謝你！'; render(); }).catch(() => toast('❌ 沒有送出，請再試一次'));
+  }
+  function sugInboxHtml() {
+    if (!S.sugs.length) return '';
+    return `<div class="h2">💡 員工建議 <span class="badge">${S.sugs.length}</span></div><div class="card">${S.sugs.slice().sort((a, b) => b.ts - a.ts).map((x) => `<div class="rq"><div class="t1"><span>${esc(x.name)}・${esc(x.station)}</span><span class="st st-wait">${esc(x.cat)}</span></div>
+      <div style="font-size:17px;margin-top:4px;white-space:pre-wrap">${esc(x.text)}</div><div class="t2">${x.ts ? (() => { const d = new Date(x.ts); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })() : ''}</div>
+      <div class="acts"><button data-sugread="${esc(x.id)}">👀 已看過</button></div></div>`).join('')}</div>`;
+  }
+
+  // ---------- 兼職薪資上限（一個月 26,000）----------
+  const ptWage = () => +(S.payCfg && S.payCfg.wage) || 196; // 時薪：tsn_config/pay.wage，沒設定先用 2026 基本時薪 196
+  function monthHours(id, m) {
+    const p = `${m.getFullYear()}_${m.getMonth() + 1}_`;
+    let h = 0;
+    Object.keys(S.shifts).forEach((k) => { if (!k.startsWith(p)) return; (S.shifts[k] || []).forEach((s) => { if (s.empId === id && s.leaveType === 'work') h += segsOf(s).reduce((a, g) => a + (toMin(g.b) - toMin(g.a)) / 60, 0); }); });
+    return Math.round(h * 10) / 10;
+  }
+  function ptRows() {
+    const t = today0(), ms = [new Date(t.getFullYear(), t.getMonth(), 1), new Date(t.getFullYear(), t.getMonth() + 1, 1)];
+    return ms.map((m) => ({ m, rows: PART_TIMERS.filter((id) => S.emps[id]).map((id) => { const h = monthHours(id, m), pay = Math.round(h * (+((S.payCfg.wages || {})[id]) || ptWage())); return { id, h, pay }; }) }));
+  }
+  function ptCapHtml(id) {
+    if (!PART_TIMERS.includes(id)) return '';
+    const t = today0(), m = new Date(t.getFullYear(), t.getMonth(), 1), h = monthHours(id, m), pay = Math.round(h * (+((S.payCfg.wages || {})[id]) || ptWage()));
+    const pct = Math.min(100, Math.round(pay / PT_CAP * 100)), over = pay > PT_CAP;
+    return `<div class="card"><div class="sub" style="font-size:16px;font-weight:700">兼職本月排班 ${h} 小時（約 $${money(pay)}）</div>
+      <div style="height:10px;border-radius:5px;background:#eee;margin-top:6px"><div style="width:${pct}%;height:10px;border-radius:5px;background:${over ? '#d63a2f' : pct > 85 ? '#d4a017' : '#1d7a4a'}"></div></div>
+      <div class="sub" style="margin-top:4px">${over ? '⚠️ 超過' : '上限'} 一個月 $${money(PT_CAP)}</div></div>`;
+  }
+  function ptCapAllHtml() {
+    const out = ptRows().map(({ m, rows }) => {
+      const bad = rows.filter((r) => r.pay > PT_CAP), warn = rows.filter((r) => r.pay <= PT_CAP && r.pay > PT_CAP * 0.85);
+      return `<div style="margin-top:8px"><b>${m.getMonth() + 1} 月</b>　${rows.map((r) => `<span style="display:inline-block;margin:3px 8px 0 0;color:${r.pay > PT_CAP ? '#d63a2f' : r.pay > PT_CAP * 0.85 ? '#a06b00' : 'inherit'}">${esc(nameOf(r.id))} ${r.h}h $${money(r.pay)}${r.pay > PT_CAP ? ' ⚠️' : ''}</span>`).join('')}
+        ${bad.length ? `<div class="pmsg bad">⚠️ ${bad.map((r) => esc(nameOf(r.id))).join('、')} 排班超過兼職上限 $${money(PT_CAP)}，請減少班數</div>` : warn.length ? `<div class="sub">快到上限：${warn.map((r) => esc(nameOf(r.id))).join('、')}</div>` : ''}</div>`;
+    }).join('');
+    return `<div class="h2">兼職薪資上限檢查</div><div class="card" style="font-size:15px">依排班時數 × 時薪 $${ptWage()} 估算，上限 $${money(PT_CAP)}／月${out}</div>`;
   }
 
   // ---------- 年度計畫甘特圖 ----------
@@ -1334,8 +1503,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = nameOf(me) + ' ▾';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || (tab === 'req' && b.dataset.tab === 'mine') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest') && b.dataset.tab === 'mine') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     if (tab === 'close' && closeTab === 'form') updateCloseCalc();
@@ -1346,6 +1515,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   document.addEventListener('change', (e) => {
     if (e.target.id === 'cDate') { closeDate = e.target.value; closeMsg = ''; return render(); }
     if (e.target.id === 'rqPart') $('rf').dataset.part = e.target.checked ? 'yes' : 'no';
+    if (e.target.dataset.qset) {
+      const id = e.target.dataset.qset, v = e.target.value, prev = S.quest[id];
+      if (!v) { render(); return; }
+      const [track, lv] = v.split(':'), level = +lv;
+      return askPin(() => window.saveQuest(id, { track, level, updatedAt: new Date().toISOString(), updatedBy: nameOf(me), history: ((prev || {}).history || []).concat([{ level, name: stageName(track, level), at: new Date().toISOString(), by: nameOf(me), set: true }]) }).then(() => toast(`✅ ${nameOf(id)} 設為 ${QUEST[track].name}・${stageName(track, level)}`)));
+    }
   });
   document.addEventListener('click', (e) => {
     const sub = e.target.closest('[data-erepay],[data-erev],[data-edel]');
@@ -1402,6 +1577,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if (sub && sub.dataset.pdel) { const p = S.plans.find((x) => x.id === sub.dataset.pdel); if (p && confirm(`確定要刪除「${p.title}」嗎？`)) askPin(() => window.deletePlan(p.id).then(() => toast('已刪除'))); return; }
       planOpen = planOpen === b.dataset.plan ? '' : b.dataset.plan; return render();
     }
+    if (b.dataset.qopen) { questOpen = questOpen === b.dataset.qopen ? '' : b.dataset.qopen; return render(); }
+    if (b.dataset.qother) { questOther = !questOther; return render(); }
+    if (b.dataset.qapply) return questApply();
+    if (b.dataset.sugopen) { sugOpen = !sugOpen; questMsg = ''; return render(); }
+    if (b.dataset.sugcat) { sugCat = b.dataset.sugcat; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); return; }
+    if (b.dataset.sugsend) return sugSend();
+    if (b.dataset.sugread) return window.markSug(b.dataset.sugread, { read: true, readBy: nameOf(me), readAt: new Date().toISOString() }).then(() => toast('已標記看過'));
     if (b.dataset.req) { reqKind = b.dataset.req; reqMsg = ''; reqPrefill = null; reqProof = null; reqLk = 'personal'; tab = 'req'; window.scrollTo(0, 0); return render(); }
     if (b.dataset.lk) {
       b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
@@ -1410,7 +1592,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.otfill) { const [d, a, z] = b.dataset.otfill.split('|'); reqPrefill = { date: d, from: a, to: z }; return render(); }
     if (b.id === 'rqSend') return sendReq();
     if (b.id === 'rqProofBtn') {
-      const keep = {}; ['rqFrom', 'rqTo', 'rqT1', 'rqT2', 'rqWhy'].forEach((id) => { keep[id] = $(id) && $(id).value; }); const part = $('rqPart') && $('rqPart').checked;
+      const keep = {}; ['rqFrom', 'rqTo', 'rqT1', 'rqT2', 'rqWhy', 'rqSub'].forEach((id) => { keep[id] = $(id) && $(id).value; }); const part = $('rqPart') && $('rqPart').checked;
       return pickImage((data) => {
         reqProof = data; render();
         Object.keys(keep).forEach((id) => { if ($(id) && keep[id] != null) $(id).value = keep[id]; });
@@ -1431,7 +1613,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.me) { me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.id === 'meBtn') { me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
-    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
@@ -1448,7 +1630,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
   if (window.TSN_DEMO_DATA) { // 測試用：直接帶入資料
     const D = window.TSN_DEMO_DATA;
-    D.employees.forEach((e) => { S.emps[e.id] = e; }); addVirtual();
+    D.employees.forEach((e) => { S.emps[e.id] = e; }); addVirtual(); dropResigned();
     setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; }); S.anns = D.anns || []; S.orders = D.orders || []; S.geo = D.geo || {}; S.portalEmps = D.portalEmps || []; S.punches = D.punches || [];
     window.savePunch = (r) => { S.punches.push(r); return Promise.resolve(); };
     S.cfg = D.cfg || {}; S.profile = (D.profiles || {})[me] || null; S.myAnnual = D.shifts.filter((x) => x.empId === me && x.leaveType === 'annual'); S.myPunches = (D.punches || []).filter((x) => x.empId === me);
@@ -1478,6 +1660,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     window.saveReq = (r) => { REQS.push(Object.assign({ id: 'r' + REQS.length }, r)); syncReqs(); return Promise.resolve(); };
     window.updateReq = (r, u) => { Object.assign(REQS.find((x) => x.id === r.id), u); syncReqs(); return Promise.resolve(); };
     window.reviewPhoto = (id, u) => { Object.assign(PH.find((x) => x.id === id), u); syncReqs(); return Promise.resolve(); };
+    S.quest = Object.assign({}, D.quest || {}); S.payCfg = D.payCfg || {}; let SUGS = (D.sugs || []).slice();
+    const syncSugs = () => { S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me); render(); };
+    window.saveQuest = (id, d) => { S.quest[id] = Object.assign({}, S.quest[id] || {}, d); render(); return Promise.resolve(); };
+    window.saveSug = (x) => { SUGS.push(Object.assign({ id: 's' + SUGS.length }, x)); syncSugs(); return Promise.resolve(); };
+    window.markSug = (id, u) => { Object.assign(SUGS.find((x) => x.id === id), u); syncSugs(); return Promise.resolve(); };
+    const oldLoad2 = window.loadMine; window.loadMine = () => { oldLoad2(); syncSugs(); }; S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me);
     S.myReqs = REQS.filter((r) => r.empId === me); S.pend = REQS.filter((r) => r.status === 'pending'); S.photoPunches = PH;
     S.ready.emps = S.ready.shifts = true; render(); return;
   }
@@ -1491,7 +1679,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const fail = (err) => { S.err = '班表讀取失敗，請重新整理（' + (err && err.code ? err.code : '連線') + '）'; render(); };
     firebase.auth().signInAnonymously().then(() => {
       col('employees').onSnapshot((snap) => {
-        S.emps = {}; snap.docs.forEach((d) => { const e = { id: d.id, ...d.data() }; if (!e.base || e.base === '0931907011') S.emps[e.id] = e; }); addVirtual();
+        S.emps = {}; snap.docs.forEach((d) => { const e = { id: d.id, ...d.data() }; if (!e.base || e.base === '0931907011') S.emps[e.id] = e; }); addVirtual(); dropResigned();
         S.ready.emps = true; render();
       }, fail);
       db.collection('tsn_site_geo').onSnapshot((snap) => { S.geo = {}; snap.docs.forEach((d) => { S.geo[d.id] = d.data(); }); render(); }, () => {});
@@ -1509,9 +1697,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         unsubMine.push(db.collection('tsn_punches').where('empId', '==', me).onSnapshot((snap) => {
           S.myPunches = snap.docs.map((d) => { const p = d.data(); return { date: p.date, status: p.status, diffMin: p.diffMin, sched: p.sched, time: p.time, ts: p.ts }; }).sort((a, b) => a.ts - b.ts); render();
         }, () => {}));
+        unsubMine.push(db.collection('tsn_suggestions').where('empId', '==', me).onSnapshot((snap) => { S.mySugs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         unsubMine.push(db.collection('tsn_requests').where('empId', '==', me).onSnapshot((snap) => { S.myReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         if (APPROVERS[me]) {
           unsubMine.push(db.collection('tsn_requests').where('status', '==', 'pending').onSnapshot((snap) => { S.pend = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
+          unsubMine.push(db.collection('tsn_suggestions').where('read', '==', false).onSnapshot((snap) => { S.sugs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
           unsubMine.push(db.collection('tsn_punches').where('reviewed', '==', false).onSnapshot((snap) => { S.photoPunches = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         } else { S.pend = []; S.photoPunches = []; }
       };
@@ -1547,6 +1737,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       window.saveSales = (r) => db.collection('tsn_sales').doc(`${r.date}_${r.store}`).set(r, { merge: true });
       window.savePlan = (id, d) => id ? db.collection('tsn_plans').doc(id).set(d, { merge: true }) : db.collection('tsn_plans').add(d);
       window.deletePlan = (id) => db.collection('tsn_plans').doc(id).delete();
+      db.collection('tsn_quest').onSnapshot((snap) => { S.quest = {}; snap.docs.forEach((d) => { S.quest[d.id] = d.data(); }); render(); }, () => {});
+      db.collection('tsn_config').doc('pay').onSnapshot((d) => { S.payCfg = d.exists ? d.data() : {}; render(); }, () => {});
+      window.saveQuest = (id, d) => db.collection('tsn_quest').doc(id).set(d, { merge: true });
+      window.saveSug = (x) => db.collection('tsn_suggestions').add(x);
+      window.markSug = (id, u) => db.collection('tsn_suggestions').doc(id).set(u, { merge: true });
       window.saveReq = (r) => db.collection('tsn_requests').add(Object.assign({}, r, { serverTs: FV.serverTimestamp() }));
       window.reviewPhoto = (id, u) => db.collection('tsn_punches').doc(id).set(u, { merge: true });
       // 核准請假（整天）時，同步把班表改成休假
@@ -1578,6 +1773,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         sameRoleOff(k).forEach((s) => ids.add(s.empId)); ids.delete(me);
         if (ids.size >= myGroup().cap) throw new Error('full');
         if (myPicks().length >= lvCfg().maxDays) throw new Error('max');
+        if (NO_SCHED_OFF.includes(me)) throw new Error('nosched');
         tx.set(slotRef, { key: k, role, ids: FV.arrayUnion(me) }, { merge: true });
         tx.set(ref, leaveDoc(k));
       });
