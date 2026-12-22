@@ -43,6 +43,9 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
   - 2026-12-22 已開通 18 個帳號（TSN001～TSN019，不含已離職的 TSN015）。Cherry 的生日是負責人另外提供的。新人要另外開帳號。
   - **新人自己開帳號**：老闆、Cherry（L5 以上）在「我的」→「👤 新增員工帳號」：選排班系統裡還沒有編號的人、編號自動接下一號、輸入生日 4 碼、PIN 確認 → 開通（`addAccHtml`、`addAcc`、`window.addAccount`，用第二個 Firebase 連線 `adder` 開帳號，自己不會被登出）。
     新編號存 `tsn_config/empno.map.{排班系統id}`，登入時合併進 `EMP_NO`；也寫 `tsn_emp_profile/{id}.empNo`。生日打錯要到 Firebase 後台 Authentication → 使用者 刪掉 `tsn0xx@…` 再重開。
+  - **員工自己改密碼**：「我的」最下面「🔑 修改密碼」（`openChangePw`、`window.changePw`：先用目前密碼重新驗證再 `updatePassword`）。新密碼至少 6 個字。
+    登入時密碼打 4 個數字＝生日（換成 `TSN0xx-MMDD`），其他照打的用（`pwFull`）。老闆切換看別人時不會出現這個按鈕。
+    忘記新密碼：主管到 Firebase 後台 Authentication → 使用者 刪掉 `tsn0xx@…`，再到「新增員工帳號」→「🔁 重開帳號」選他、輸入生日（`reAcc`，沿用原本編號；密碼回到生日 4 碼；班表、打卡等資料跟著排班系統 id，不會不見）。
   - 注意：資料庫規則還是「登入就能讀寫」，匿名登入也還開著，所以這只是「確認是誰」，真正的資料保護還是要做方案 C。
 - 新進人員第一次登入先填「基本建檔」，填完才能往下一層。
 

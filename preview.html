@@ -418,6 +418,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     // 老闆希望「請假」放在不明顯的位置
     if (!(S.emps[me] || {}).virtual) h += `<button class="card" style="width:100%;text-align:left" data-go="intro"><b style="font-size:18px">📘 認識泰膳娘・制度・五感恩 ›</b></button>`;
     if (!(S.emps[me] || {}).virtual) h += `<button class="lowlink" data-req="leave">請假申請（需先找好代班人員）</button>`;
+    if (canChangePw()) h += `<button class="lowlink" data-chpw="1">🔑 修改密碼</button>`;
     return h;
   }
 
@@ -614,7 +615,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <label style="display:block;font-size:16px;font-weight:800;color:var(--mu);margin:12px 0 5px">生日 4 碼（月月日日，例如 0316）</label><input id="acPw" inputmode="numeric" maxlength="4" style="width:100%;font-size:22px;padding:10px;border-radius:10px;border:2px solid #d6d0c4;letter-spacing:4px">
       <div class="qa one" style="margin-top:12px"><button data-addacc="1">開通帳號</button></div>` : '<div class="sub" style="margin-top:8px">✅ 排班系統裡的每個人都已經有員工編號了。</div>'}
       ${accMsg ? `<div class="pmsg ${accCls}" style="margin-top:10px">${accMsg}</div>` : ''}
-      <div class="sub" style="margin-top:8px">已使用到 ${esc(no.sort().slice(-1)[0] || '')}。生日打錯的話，要到 Firebase 後台刪掉那個帳號再重開。</div></div>`;
+      <div class="sub" style="margin-top:8px">已使用到 ${esc(no.slice().sort().slice(-1)[0] || '')}。</div>
+      <details style="margin-top:12px"><summary style="font-size:17px;font-weight:800;cursor:pointer">🔁 同事忘記密碼／生日打錯：重開帳號</summary>
+        <div class="sub" style="margin-top:6px">步驟：① 到 Firebase 後台 → Authentication → 使用者，搜尋他的編號（例如 tsn011），按右邊「⋮」→「刪除帳戶」。② 回來這裡選他、輸入生日 4 碼，按「重開帳號」。重開後密碼是生日 4 碼，班表和紀錄都不會不見。</div>
+        <select id="reEmp" style="width:100%;font-size:20px;padding:10px;border-radius:10px;margin-top:8px">${Object.values(S.emps).filter((e) => EMP_NO[e.id]).sort((a, b) => EMP_NO[a.id].localeCompare(EMP_NO[b.id])).map((e) => `<option value="${esc(e.id)}">${esc(EMP_NO[e.id])} ${esc(e.name)}</option>`).join('')}</select>
+        <input id="rePw" inputmode="numeric" maxlength="4" placeholder="生日 4 碼" style="width:100%;font-size:22px;padding:10px;border-radius:10px;border:2px solid #d6d0c4;letter-spacing:4px;margin-top:8px">
+        <div class="qa one" style="margin-top:10px"><button data-reacc="1">重開帳號</button></div></details></div>`;
   }
   function addAcc() {
     const id = $('acEmp').value, no = normNo($('acNo').value), pw = ($('acPw').value || '').trim();
@@ -625,6 +631,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!/^\d{4}$/.test(pw) || +pw.slice(0, 2) < 1 || +pw.slice(0, 2) > 12 || +pw.slice(2) < 1 || +pw.slice(2) > 31) return say('生日請打 4 個數字（月月日日），例如 0316', 'bad');
     if (!confirm(`確定幫 ${nameOf(id)} 開帳號？\n員工編號：${no}\n生日：${pw.slice(0, 2)} 月 ${pw.slice(2)} 日`)) return;
     askPin(() => { say('開通中…', ''); window.addAccount(id, no, pw).then(() => { accSel = ''; accNo = ''; }).then(() => say(`✅ 已開通：${esc(nameOf(id))} 用「${no}」＋生日 4 碼登入`, 'good')).catch((e) => say(/email-already-in-use/.test((e && e.code) || '') ? `${no} 已經有帳號了，請換一個編號` : '❌ 沒有開成功，請再試一次', 'bad')); });
+  }
+  function reAcc() {
+    const id = $('reEmp').value, no = EMP_NO[id], pw = ($('rePw').value || '').trim();
+    const say = (t, c) => { accMsg = t; accCls = c; render(); };
+    if (!/^\d{4}$/.test(pw) || +pw.slice(0, 2) < 1 || +pw.slice(0, 2) > 12 || +pw.slice(2) < 1 || +pw.slice(2) > 31) return say('生日請打 4 個數字（月月日日），例如 0316', 'bad');
+    if (!confirm(`確定幫 ${nameOf(id)}（${no}）重開帳號？\n生日：${pw.slice(0, 2)} 月 ${pw.slice(2)} 日`)) return;
+    askPin(() => { say('重開中…', ''); window.addAccount(id, no, pw).then(() => say(`✅ 已重開：${esc(nameOf(id))} 用「${no}」＋生日 4 碼登入`, 'good')).catch((e) => say(/email-already-in-use/.test((e && e.code) || '') ? `${no} 的舊帳號還在，請先到 Firebase 後台刪掉 ${no.toLowerCase()}，再按一次` : '❌ 沒有成功，請再試一次', 'bad')); });
   }
   function needOf() { return [4, 5]; } // 淑德（L4）審完 → 老闆（L5）核准
   function nextLevel(r) { return (r.need || [4]).find((n) => !(r.approvals || []).some((a) => a.level >= n)) || 0; }
@@ -1782,11 +1795,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <div class="sub" style="margin:0 4px 14px">輸入你的員工編號和生日 4 碼（例如 3 月 16 日生日就打 0316）</div>
       <label style="display:block;font-size:18px;font-weight:700;margin:10px 4px 6px">員工編號</label>
       <input id="lgNo" name="username" autocomplete="username" autocapitalize="characters" value="${esc(S.lgNoVal || '')}" placeholder="例如 TSN011" style="width:100%;font-size:24px;padding:14px;border-radius:12px;border:2px solid #d6d0c4;letter-spacing:1px">
-      <label style="display:block;font-size:18px;font-weight:700;margin:16px 4px 6px">生日 4 碼（月月日日）</label>
-      <input id="lgPw" name="password" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" placeholder="例如 0316" style="width:100%;font-size:24px;padding:14px;border-radius:12px;border:2px solid #d6d0c4;letter-spacing:4px">
+      <label style="display:block;font-size:18px;font-weight:700;margin:16px 4px 6px">密碼：生日 4 碼（月月日日）</label>
+      <input id="lgPw" name="password" type="password" autocomplete="current-password" placeholder="例如 0316" style="width:100%;font-size:24px;padding:14px;border-radius:12px;border:2px solid #d6d0c4;letter-spacing:4px">
       ${S.loginErr ? `<div class="pmsg bad" style="margin-top:12px">${esc(S.loginErr)}</div>` : ''}
       <button type="submit" id="lgGo" style="width:100%;margin-top:18px;font-size:22px;font-weight:800;padding:16px;border:0;border-radius:14px;background:#b3261e;color:#fff">${S.loggingIn ? '登入中…' : '登入'}</button>
-      <div class="sub" style="margin:14px 4px 0">忘記員工編號請問主管。</div></form>`;
+      <div class="sub" style="margin:4px 4px 0">有自己改過密碼的人，請打你的新密碼。</div>
+      <div class="sub" style="margin:10px 4px 0">忘記員工編號或密碼請找主管。</div></form>`;
   }
   function doLogin() {
     if (S.loggingIn) return;
@@ -1795,12 +1809,38 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const no = normNo(raw);
     S.lgNoVal = no || raw;
     if (!no) { S.loginErr = '找不到這個員工編號，請確認（例如 TSN011）'; return render(); }
-    if (!/^\d{4}$/.test(pw)) { S.loginErr = '生日請打 4 個數字，例如 0316'; return render(); }
+    if (!/^\d{4}$/.test(pw) && pw.length < 6) { S.loginErr = '密碼請打生日 4 碼（例如 0316），改過密碼的人打新密碼'; return render(); }
     S.loggingIn = true; S.loginErr = ''; render();
-    firebase.auth().signInWithEmailAndPassword(no.toLowerCase() + LOGIN_DOMAIN, no + '-' + pw).catch((e) => {
+    firebase.auth().signInWithEmailAndPassword(no.toLowerCase() + LOGIN_DOMAIN, pwFull(no, pw)).catch((e) => {
       const c = (e && e.code) || '';
-      S.loginErr = /too-many/.test(c) ? '試太多次了，請等幾分鐘再試' : /operation-not-allowed/.test(c) ? '登入功能還沒開通，請找主管' : /network/.test(c) ? '網路有問題，請檢查連線後再試' : /user-not-found|user-disabled/.test(c) ? '這個員工編號還沒開通，請找主管' : '員工編號或生日不對，請再試一次';
+      S.loginErr = /too-many/.test(c) ? '試太多次了，請等幾分鐘再試' : /operation-not-allowed/.test(c) ? '登入功能還沒開通，請找主管' : /network/.test(c) ? '網路有問題，請檢查連線後再試' : /user-not-found|user-disabled/.test(c) ? '這個員工編號還沒開通，請找主管' : '員工編號或密碼不對，請再試一次（改過密碼的人打新密碼）';
     }).then(() => { S.loggingIn = false; render(); });
+  }
+  // 密碼：打 4 個數字＝生日（實際密碼 TSN011-0316）；自己改過的新密碼至少 6 個字，照打的用
+  const pwFull = (no, pw) => /^\d{4}$/.test(pw) ? no + '-' + pw : pw;
+  const canChangePw = () => !!window.TSN_DEMO_DATA || (S.authId && me === S.authId);
+  function openChangePw() {
+    const m = document.createElement('div'); m.className = 'modal';
+    const ip = (id, ph) => `<input class="pin" id="${id}" type="password" placeholder="${ph}" autocomplete="${id === 'cpOld' ? 'current-password' : 'new-password'}" style="letter-spacing:1px;font-size:20px;margin-top:8px">`;
+    m.innerHTML = `<div class="box"><h3>🔑 修改密碼</h3>
+      <div class="sub">新密碼至少 6 個字（數字或英文都可以）。<b>請記好新密碼</b>，忘記的話要請主管幫你重開帳號，密碼會變回生日 4 碼。</div>
+      ${ip('cpOld', '目前的密碼（沒改過就是生日 4 碼）')}${ip('cpNew', '新密碼（至少 6 個字）')}${ip('cpNew2', '再打一次新密碼')}
+      <div id="cpErr" class="pmsg bad"></div><button class="mbtn" id="cpOk">確定修改</button><button class="mbtn gray" id="cpNo">取消</button></div>`;
+    document.body.appendChild(m); setTimeout(() => m.querySelector('#cpOld').focus(), 50);
+    const err = (t) => { m.querySelector('#cpErr').textContent = t; };
+    m.querySelector('#cpNo').onclick = () => m.remove();
+    m.querySelector('#cpOk').onclick = () => {
+      const o = m.querySelector('#cpOld').value.trim(), n = m.querySelector('#cpNew').value.trim(), n2 = m.querySelector('#cpNew2').value.trim();
+      if (!o) return err('請輸入目前的密碼');
+      if (n.length < 6) return err('新密碼至少要 6 個字');
+      if (n !== n2) return err('兩次新密碼不一樣，請再打一次');
+      if (n === o) return err('新密碼跟目前的一樣');
+      const btn = m.querySelector('#cpOk'); btn.disabled = true; btn.textContent = '修改中…'; err('');
+      window.changePw(o, n).then(() => { m.remove(); toast('✅ 密碼改好了，下次登入請用新密碼'); }).catch((e) => {
+        const c = (e && e.code) || ''; btn.disabled = false; btn.textContent = '確定修改';
+        err(/wrong-password|invalid-credential|invalid-login/.test(c) ? '目前的密碼不對' : /too-many/.test(c) ? '試太多次了，請等幾分鐘再試' : /weak-password/.test(c) ? '新密碼太簡單，至少 6 個字' : /network/.test(c) ? '網路有問題，請再試一次' : '沒有改成功，請再試一次');
+      });
+    };
   }
   function logout() { localStorage.removeItem('tsn_preview_me'); firebase.auth().signOut().then(() => location.reload()); }
 
@@ -1932,6 +1972,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     }
     if (b.dataset.me) { if (!canSwitch()) return; me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.dataset.addacc) return addAcc();
+    if (b.dataset.reacc) return reAcc();
+    if (b.dataset.chpw) return openChangePw();
     if (b.dataset.logout) { if (confirm('確定要登出嗎？')) logout(); return; }
     if (b.id === 'meBtn') { if (!canSwitch()) { if (confirm('確定要登出嗎？')) logout(); return; } me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
@@ -1994,6 +2036,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const oldLoad2 = window.loadMine; window.loadMine = () => { oldLoad2(); syncSugs(); }; S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me);
     S.myReqs = REQS.filter((r) => r.empId === me); S.pend = REQS.filter((r) => r.status === 'pending'); S.photoPunches = PH;
     window.addAccount = (id, no) => { EMP_NO[id] = no; return Promise.resolve(); };
+    window.changePw = (o) => o === '0000' ? Promise.reject({ code: 'auth/invalid-credential' }) : Promise.resolve();
     S.ready.emps = S.ready.shifts = true; render(); return;
   }
   try {
@@ -2032,6 +2075,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       }, () => {});
       db.collection('tsn_config').doc('leave').onSnapshot((d) => { S.cfg = d.exists ? d.data() : {}; render(); }, () => {});
       db.collection('tsn_config').doc('empno').onSnapshot((d) => { Object.assign(EMP_NO, (d.exists && d.data().map) || {}); render(); }, () => {});
+      window.changePw = (oldPw, newPw) => {
+        const u = firebase.auth().currentUser, no = (u.email || '').split('@')[0].toUpperCase();
+        return u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pwFull(no, oldPw))).then(() => u.updatePassword(newPw));
+      };
       // 用第二個 Firebase 連線開帳號，老闆／Cherry 自己不會被登出
       window.addAccount = (id, no, mmdd) => {
         const app2 = firebase.apps.find((a) => a.name === 'adder') || firebase.initializeApp(firebase.app().options, 'adder');
