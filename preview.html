@@ -604,6 +604,43 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     });
     return h + '</div>';
   }
+  // 店家打卡位置（老闆／Cherry 人在店門口設定），存 tsn_site_geo/{madou|liujia|motech}，和主管版同一份
+  let geoMsg = '', geoCls = '', geoSel = 'madou', geoBusy = false;
+  function geoAdminHtml() {
+    if (myLevel() < 5) return '';
+    const fmt = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()}`; };
+    return `<div class="h2">📍 店家打卡位置</div><div class="card">
+      ${Object.keys(GEO_SITES).map((k) => { const g = S.geo[k]; return `<div style="font-size:18px;margin:4px 0">${GEO_SITES[k]}：${g && g.verified ? `<b style="color:#1d7a4a">✅ 已設定</b><span class="sub">（${esc(g.setBy || '')} ${fmt(g.setAt)}・範圍 ${g.radius || 50} 公尺）</span>` : '<b style="color:#b03030">還沒設定</b>'}</div>`; }).join('')}
+      <div class="sub" style="margin-top:8px">要設定時：<b>人站在那家店的門口</b>、手機允許「位置」，選店名後按下面的大按鈕。</div>
+      <select id="geoSite" style="width:100%;font-size:20px;padding:10px;border-radius:10px;margin-top:8px">${Object.keys(GEO_SITES).map((k) => `<option value="${k}"${k === geoSel ? ' selected' : ''}>${GEO_SITES[k]}</option>`).join('')}</select>
+      <div class="qa one" style="margin-top:10px"><button data-geoset="1"${geoBusy ? ' disabled' : ''}>${geoBusy ? '定位中…' : '📍 我現在在店門口，設為這家店的位置'}</button></div>
+      <div class="qa one" style="margin-top:8px"><button data-geotest="1"${geoBusy ? ' disabled' : ''} style="background:#fff;color:#12372a;border:2px solid #12372a">🧪 測試：我現在離店多遠？</button></div>
+      ${geoMsg ? `<div class="pmsg ${geoCls}">${geoMsg}</div>` : ''}</div>`;
+  }
+  function geoGet(ok) {
+    if (!navigator.geolocation) { geoMsg = '這支手機不支援定位'; geoCls = 'bad'; return render(); }
+    geoSel = $('geoSite').value; geoBusy = true; geoMsg = ''; render();
+    navigator.geolocation.getCurrentPosition((pos) => { geoBusy = false; ok(pos.coords); }, () => { geoBusy = false; geoMsg = '❌ 拿不到位置：請到手機設定，允許瀏覽器使用「位置」，再按一次'; geoCls = 'bad'; render(); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+  function geoSet() {
+    const k = $('geoSite').value;
+    if (S.geo[k] && S.geo[k].verified && !confirm(`${GEO_SITES[k]}已經設定過了，要用現在的位置重新設定嗎？`)) return;
+    geoGet((c) => {
+      const acc = Math.round(c.accuracy || 0);
+      if (acc > 50 && !confirm(`現在定位誤差約 ${acc} 公尺，有點大（建議走到門口空曠處再試）。還是要用這個位置嗎？`)) { geoMsg = '已取消，請到門口空曠處再按一次'; geoCls = 'bad'; return render(); }
+      const d = { name: GEO_SITES[k], lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), radius: 50, accuracy: acc, verified: true, setAt: new Date().toISOString(), setBy: nameOf(me) };
+      window.saveGeo(k, d).then(() => { S.geo[k] = d; geoMsg = `✅ ${GEO_SITES[k]}的位置設好了（定位誤差約 ${acc} 公尺）。員工在門口 50 公尺內就能打卡。`; geoCls = 'good'; render(); })
+        .catch(() => { geoMsg = '❌ 沒有存進去，請檢查網路再按一次'; geoCls = 'bad'; render(); });
+    });
+  }
+  function geoTest() {
+    geoGet((c) => {
+      const acc = Math.round(c.accuracy || 0), set = Object.keys(GEO_SITES).filter((k) => S.geo[k] && S.geo[k].verified);
+      if (!set.length) { geoMsg = '還沒有任何一家店設定位置'; geoCls = 'bad'; return render(); }
+      geoMsg = set.map((k) => { const g = S.geo[k], d = Math.round(distM(c.latitude, c.longitude, g.lat, g.lng)), r = g.radius || 50; return `${GEO_SITES[k]}：約 ${d} 公尺 ${d <= r ? '✅ 可以打卡' : '⛔ 太遠不能打卡'}`; }).join('<br>') + `<br><span class="sub">（這次定位誤差約 ${acc} 公尺）</span>`;
+      geoCls = ''; render();
+    });
+  }
   let accMsg = '', accCls = '', accSel = '', accNo = '';
   function addAccHtml() {
     if (myLevel() < 5) return '';
@@ -644,7 +681,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
     const list = pendingForMe(), ph = S.photoPunches.filter((p) => !p.reviewed);
-    let pre = sugInboxHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
+    let pre = sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
@@ -1972,6 +2009,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     }
     if (b.dataset.me) { if (!canSwitch()) return; me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.dataset.addacc) return addAcc();
+    if (b.dataset.geoset) return askPin(geoSet);
+    if (b.dataset.geotest) return geoTest();
     if (b.dataset.reacc) return reAcc();
     if (b.dataset.chpw) return openChangePw();
     if (b.dataset.logout) { if (confirm('確定要登出嗎？')) logout(); return; }
@@ -2036,6 +2075,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const oldLoad2 = window.loadMine; window.loadMine = () => { oldLoad2(); syncSugs(); }; S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me);
     S.myReqs = REQS.filter((r) => r.empId === me); S.pend = REQS.filter((r) => r.status === 'pending'); S.photoPunches = PH;
     window.addAccount = (id, no) => { EMP_NO[id] = no; return Promise.resolve(); };
+    window.saveGeo = (k, d) => { S.geo[k] = d; return Promise.resolve(); };
     window.changePw = (o) => o === '0000' ? Promise.reject({ code: 'auth/invalid-credential' }) : Promise.resolve();
     S.ready.emps = S.ready.shifts = true; render(); return;
   }
@@ -2074,6 +2114,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         S.punches = snap.docs.map((d) => { const p = d.data(); delete p.photo; return p; }); render();
       }, () => {});
       db.collection('tsn_config').doc('leave').onSnapshot((d) => { S.cfg = d.exists ? d.data() : {}; render(); }, () => {});
+      window.saveGeo = (k, d) => db.collection('tsn_site_geo').doc(k).set(d);
       db.collection('tsn_config').doc('empno').onSnapshot((d) => { Object.assign(EMP_NO, (d.exists && d.data().map) || {}); render(); }, () => {});
       window.changePw = (oldPw, newPw) => {
         const u = firebase.auth().currentUser, no = (u.email || '').split('@')[0].toUpperCase();
