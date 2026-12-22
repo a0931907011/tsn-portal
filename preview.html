@@ -331,6 +331,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const addVirtual = () => VIRTUAL_EMPS.forEach((e) => { S.emps[e.id] = e; });
   const myLevel = () => APPROVERS[me] || 1;
   // 人員規則（負責人與老闆 2026-12-14 確認）
+  // 員工編號（內網編號 TSN0xx；之後登入帳號用）。世意 TSN015 已離職不再使用；新人往後接著編。
+  const EMP_NO = { boss_digua: 'TSN001', admin_cherry: 'TSN002', POD2c9T00lWXiG7zfQg1: 'TSN003', '9iHXkjUmUq2yyoWThO1n': 'TSN004', emp_1781747033210: 'TSN005',
+    xg6mAbuqL4CKNs1j4WgB: 'TSN006', m0CbSbDDKdwscdmHtx6L: 'TSN007', LFmfLVtK1Ck6gnPSirRj: 'TSN008', QJ15Djx3X0671no27eQ0: 'TSN009', cy4DqYgJawfpGafCNKdG: 'TSN010',
+    cyp5GSYpv1n38166jKxU: 'TSN011', j8SHaJ4lCP7niwQ1HXwm: 'TSN012', qfMaFZwYBvBwEGCrNXBt: 'TSN013', ulTfidsE9qjNuKO21qZM: 'TSN014', x4Z0fPDqiRyPsKkdViGp: 'TSN015',
+    emp_1787894751586: 'TSN016', emp_1793923812983: 'TSN017', emp_1796688561084: 'TSN018', emp_1797399393603: 'TSN019' };
   const RESIGNED = ['x4Z0fPDqiRyPsKkdViGp']; // 世意（已離職）：名單、排休分組都不顯示
   const NO_SCHED_OFF = ['cyp5GSYpv1n38166jKxU', '9iHXkjUmUq2yyoWThO1n', 'emp_1781747033210']; // 阿香、如如、辰辰：正職，可以請假、不能排休
   const WEEKEND_LIMIT = { ids: ['LFmfLVtK1Ck6gnPSirRj', 'emp_1793923812983', 'emp_1796688561084'], max: 2 }; // 佳錡、昭容、昱心：一個月假日（六日）排休最多 2 天
@@ -388,6 +393,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function viewMine() {
     const t = today0();
     let h = `<div class="big-date" style="font-size:24px">${esc(nameOf(me))} 的資料</div>`;
+    if (EMP_NO[me]) h += `<div style="font-size:17px;color:#666;margin:-2px 0 6px">員工編號 <b style="color:#222;letter-spacing:1px">${EMP_NO[me]}</b></div>`;
     if (APPROVERS[me]) h += approvalsHtml();
     if (!(S.emps[me] || {}).virtual) {
       h += `${statsHtml()}${ptCapHtml(me)}${questCardHtml()}<div class="qa one"><button class="ot" data-req="ot">⏰ 申請加班</button></div>`;
