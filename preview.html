@@ -615,7 +615,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <label style="display:block;font-size:16px;font-weight:800;color:var(--mu);margin:12px 0 5px">生日 4 碼（月月日日，例如 0316）</label><input id="acPw" inputmode="numeric" maxlength="4" style="width:100%;font-size:22px;padding:10px;border-radius:10px;border:2px solid #d6d0c4;letter-spacing:4px">
       <div class="qa one" style="margin-top:12px"><button data-addacc="1">開通帳號</button></div>` : '<div class="sub" style="margin-top:8px">✅ 排班系統裡的每個人都已經有員工編號了。</div>'}
       ${accMsg ? `<div class="pmsg ${accCls}" style="margin-top:10px">${accMsg}</div>` : ''}
-      <div class="sub" style="margin-top:8px">已使用到 ${esc(no.sort().slice(-1)[0] || '')}。生日打錯的話，要到 Firebase 後台刪掉那個帳號再重開。</div></div>`;
+      <div class="sub" style="margin-top:8px">已使用到 ${esc(no.slice().sort().slice(-1)[0] || '')}。</div>
+      <details style="margin-top:12px"><summary style="font-size:17px;font-weight:800;cursor:pointer">🔁 同事忘記密碼／生日打錯：重開帳號</summary>
+        <div class="sub" style="margin-top:6px">步驟：① 到 Firebase 後台 → Authentication → 使用者，搜尋他的編號（例如 tsn011），按右邊「⋮」→「刪除帳戶」。② 回來這裡選他、輸入生日 4 碼，按「重開帳號」。重開後密碼是生日 4 碼，班表和紀錄都不會不見。</div>
+        <select id="reEmp" style="width:100%;font-size:20px;padding:10px;border-radius:10px;margin-top:8px">${Object.values(S.emps).filter((e) => EMP_NO[e.id]).sort((a, b) => EMP_NO[a.id].localeCompare(EMP_NO[b.id])).map((e) => `<option value="${esc(e.id)}">${esc(EMP_NO[e.id])} ${esc(e.name)}</option>`).join('')}</select>
+        <input id="rePw" inputmode="numeric" maxlength="4" placeholder="生日 4 碼" style="width:100%;font-size:22px;padding:10px;border-radius:10px;border:2px solid #d6d0c4;letter-spacing:4px;margin-top:8px">
+        <div class="qa one" style="margin-top:10px"><button data-reacc="1">重開帳號</button></div></details></div>`;
   }
   function addAcc() {
     const id = $('acEmp').value, no = normNo($('acNo').value), pw = ($('acPw').value || '').trim();
@@ -626,6 +631,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!/^\d{4}$/.test(pw) || +pw.slice(0, 2) < 1 || +pw.slice(0, 2) > 12 || +pw.slice(2) < 1 || +pw.slice(2) > 31) return say('生日請打 4 個數字（月月日日），例如 0316', 'bad');
     if (!confirm(`確定幫 ${nameOf(id)} 開帳號？\n員工編號：${no}\n生日：${pw.slice(0, 2)} 月 ${pw.slice(2)} 日`)) return;
     askPin(() => { say('開通中…', ''); window.addAccount(id, no, pw).then(() => { accSel = ''; accNo = ''; }).then(() => say(`✅ 已開通：${esc(nameOf(id))} 用「${no}」＋生日 4 碼登入`, 'good')).catch((e) => say(/email-already-in-use/.test((e && e.code) || '') ? `${no} 已經有帳號了，請換一個編號` : '❌ 沒有開成功，請再試一次', 'bad')); });
+  }
+  function reAcc() {
+    const id = $('reEmp').value, no = EMP_NO[id], pw = ($('rePw').value || '').trim();
+    const say = (t, c) => { accMsg = t; accCls = c; render(); };
+    if (!/^\d{4}$/.test(pw) || +pw.slice(0, 2) < 1 || +pw.slice(0, 2) > 12 || +pw.slice(2) < 1 || +pw.slice(2) > 31) return say('生日請打 4 個數字（月月日日），例如 0316', 'bad');
+    if (!confirm(`確定幫 ${nameOf(id)}（${no}）重開帳號？\n生日：${pw.slice(0, 2)} 月 ${pw.slice(2)} 日`)) return;
+    askPin(() => { say('重開中…', ''); window.addAccount(id, no, pw).then(() => say(`✅ 已重開：${esc(nameOf(id))} 用「${no}」＋生日 4 碼登入`, 'good')).catch((e) => say(/email-already-in-use/.test((e && e.code) || '') ? `${no} 的舊帳號還在，請先到 Firebase 後台刪掉 ${no.toLowerCase()}，再按一次` : '❌ 沒有成功，請再試一次', 'bad')); });
   }
   function needOf() { return [4, 5]; } // 淑德（L4）審完 → 老闆（L5）核准
   function nextLevel(r) { return (r.need || [4]).find((n) => !(r.approvals || []).some((a) => a.level >= n)) || 0; }
@@ -1960,6 +1972,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     }
     if (b.dataset.me) { if (!canSwitch()) return; me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
     if (b.dataset.addacc) return addAcc();
+    if (b.dataset.reacc) return reAcc();
     if (b.dataset.chpw) return openChangePw();
     if (b.dataset.logout) { if (confirm('確定要登出嗎？')) logout(); return; }
     if (b.id === 'meBtn') { if (!canSwitch()) { if (confirm('確定要登出嗎？')) logout(); return; } me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
