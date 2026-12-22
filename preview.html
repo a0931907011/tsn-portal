@@ -336,7 +336,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     xg6mAbuqL4CKNs1j4WgB: 'TSN006', m0CbSbDDKdwscdmHtx6L: 'TSN007', LFmfLVtK1Ck6gnPSirRj: 'TSN008', QJ15Djx3X0671no27eQ0: 'TSN009', cy4DqYgJawfpGafCNKdG: 'TSN010',
     cyp5GSYpv1n38166jKxU: 'TSN011', j8SHaJ4lCP7niwQ1HXwm: 'TSN012', qfMaFZwYBvBwEGCrNXBt: 'TSN013', ulTfidsE9qjNuKO21qZM: 'TSN014', x4Z0fPDqiRyPsKkdViGp: 'TSN015',
     emp_1787894751586: 'TSN016', emp_1793923812983: 'TSN017', emp_1796688561084: 'TSN018', emp_1797399393603: 'TSN019' };
-  const NO_TO_ID = Object.fromEntries(Object.entries(EMP_NO).map(([id, no]) => [no, id]));
+  // 新同事的編號存在 tsn_config/empno.map（老闆／Cherry 在「我的」→「新增員工帳號」開的），登入後合併進 EMP_NO
+  const noToId = (no) => (Object.entries(EMP_NO).find(([, n]) => n === no) || [])[0];
+  const nextNo = () => 'TSN' + String(Math.max(0, ...Object.values(EMP_NO).map((n) => +n.slice(3))) + 1).padStart(3, '0');
   // 登入：員工編號＋生日 4 碼（MMDD）。帳號 tsn011@…、密碼「TSN011-0316」（Firebase 帳號密碼登入，密碼不存在任何資料表裡）
   const LOGIN_DOMAIN = '@tsn-portal-37189.firebaseapp.com';
   const normNo = (v) => { const d = String(v || '').replace(/\D/g, ''); return d ? 'TSN' + String(+d).padStart(3, '0') : ''; };
@@ -601,12 +603,35 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     });
     return h + '</div>';
   }
+  let accMsg = '', accCls = '', accSel = '', accNo = '';
+  function addAccHtml() {
+    if (myLevel() < 5) return '';
+    const no = Object.values(EMP_NO), list = Object.values(S.emps).filter((e) => !e.virtual && !EMP_NO[e.id]).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    return `<div class="h2">👤 新增員工帳號</div><div class="card">
+      <div class="sub">新同事要先加進排班系統，才會出現在這裡。開好後，新同事用「員工編號＋生日 4 碼」登入。</div>
+      ${list.length ? `<label style="display:block;font-size:16px;font-weight:800;color:var(--mu);margin:12px 0 5px">新同事</label><select id="acEmp" style="width:100%;font-size:20px;padding:10px;border-radius:10px">${list.map((e) => `<option value="${esc(e.id)}"${e.id === accSel ? ' selected' : ''}>${esc(e.name)}${e.role ? '（' + esc(e.role) + '）' : ''}</option>`).join('')}</select>
+      <label style="display:block;font-size:16px;font-weight:800;color:var(--mu);margin:12px 0 5px">員工編號（自動接下一號）</label><input id="acNo" value="${esc(accNo || nextNo())}" autocapitalize="characters" style="width:100%;font-size:22px;padding:10px;border-radius:10px;border:2px solid #d6d0c4">
+      <label style="display:block;font-size:16px;font-weight:800;color:var(--mu);margin:12px 0 5px">生日 4 碼（月月日日，例如 0316）</label><input id="acPw" inputmode="numeric" maxlength="4" style="width:100%;font-size:22px;padding:10px;border-radius:10px;border:2px solid #d6d0c4;letter-spacing:4px">
+      <div class="qa one" style="margin-top:12px"><button data-addacc="1">開通帳號</button></div>` : '<div class="sub" style="margin-top:8px">✅ 排班系統裡的每個人都已經有員工編號了。</div>'}
+      ${accMsg ? `<div class="pmsg ${accCls}" style="margin-top:10px">${accMsg}</div>` : ''}
+      <div class="sub" style="margin-top:8px">已使用到 ${esc(no.sort().slice(-1)[0] || '')}。生日打錯的話，要到 Firebase 後台刪掉那個帳號再重開。</div></div>`;
+  }
+  function addAcc() {
+    const id = $('acEmp').value, no = normNo($('acNo').value), pw = ($('acPw').value || '').trim();
+    accSel = id; accNo = $('acNo').value;
+    const say = (t, c) => { accMsg = t; accCls = c; render(); };
+    if (!no) return say('請輸入員工編號，例如 TSN020', 'bad');
+    if (noToId(no)) return say(`${no} 已經給 ${esc(nameOf(noToId(no)))} 用了，請換一個`, 'bad');
+    if (!/^\d{4}$/.test(pw) || +pw.slice(0, 2) < 1 || +pw.slice(0, 2) > 12 || +pw.slice(2) < 1 || +pw.slice(2) > 31) return say('生日請打 4 個數字（月月日日），例如 0316', 'bad');
+    if (!confirm(`確定幫 ${nameOf(id)} 開帳號？\n員工編號：${no}\n生日：${pw.slice(0, 2)} 月 ${pw.slice(2)} 日`)) return;
+    askPin(() => { say('開通中…', ''); window.addAccount(id, no, pw).then(() => { accSel = ''; accNo = ''; }).then(() => say(`✅ 已開通：${esc(nameOf(id))} 用「${no}」＋生日 4 碼登入`, 'good')).catch((e) => say(/email-already-in-use/.test((e && e.code) || '') ? `${no} 已經有帳號了，請換一個編號` : '❌ 沒有開成功，請再試一次', 'bad')); });
+  }
   function needOf() { return [4, 5]; } // 淑德（L4）審完 → 老闆（L5）核准
   function nextLevel(r) { return (r.need || [4]).find((n) => !(r.approvals || []).some((a) => a.level >= n)) || 0; }
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
     const list = pendingForMe(), ph = S.photoPunches.filter((p) => !p.reviewed);
-    let pre = sugInboxHtml() + ptCapAllHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
+    let pre = sugInboxHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
@@ -1769,7 +1794,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const m = raw.match(/^(.*?)[-－\s]+(\d{4})$/); if (m && !pw) { raw = m[1]; pw = m[2]; } // 也接受「TSN011-0316」打在同一格
     const no = normNo(raw);
     S.lgNoVal = no || raw;
-    if (!no || !NO_TO_ID[no]) { S.loginErr = '找不到這個員工編號，請確認（例如 TSN011）'; return render(); }
+    if (!no) { S.loginErr = '找不到這個員工編號，請確認（例如 TSN011）'; return render(); }
     if (!/^\d{4}$/.test(pw)) { S.loginErr = '生日請打 4 個數字，例如 0316'; return render(); }
     S.loggingIn = true; S.loginErr = ''; render();
     firebase.auth().signInWithEmailAndPassword(no.toLowerCase() + LOGIN_DOMAIN, no + '-' + pw).catch((e) => {
@@ -1906,6 +1931,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       return askPin(() => window.reviewPhoto(id, { reviewed: true, approved: good, reviewedBy: nameOf(me), reviewedAt: new Date().toISOString() }).then(() => toast(good ? '✅ 已確認' : '已標記不認可')));
     }
     if (b.dataset.me) { if (!canSwitch()) return; me = b.dataset.me; localStorage.setItem('tsn_preview_me', me); window.loadMine(); tab = 'today'; window.scrollTo(0, 0); return render(); }
+    if (b.dataset.addacc) return addAcc();
     if (b.dataset.logout) { if (confirm('確定要登出嗎？')) logout(); return; }
     if (b.id === 'meBtn') { if (!canSwitch()) { if (confirm('確定要登出嗎？')) logout(); return; } me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
@@ -1967,6 +1993,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     window.markSug = (id, u) => { Object.assign(SUGS.find((x) => x.id === id), u); syncSugs(); return Promise.resolve(); };
     const oldLoad2 = window.loadMine; window.loadMine = () => { oldLoad2(); syncSugs(); }; S.sugs = SUGS.filter((x) => !x.read); S.mySugs = SUGS.filter((x) => x.empId === me);
     S.myReqs = REQS.filter((r) => r.empId === me); S.pend = REQS.filter((r) => r.status === 'pending'); S.photoPunches = PH;
+    window.addAccount = (id, no) => { EMP_NO[id] = no; return Promise.resolve(); };
     S.ready.emps = S.ready.shifts = true; render(); return;
   }
   try {
@@ -1981,13 +2008,15 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const waitLogin = () => new Promise((resolve) => {
       firebase.auth().onAuthStateChanged((u) => {
         if (u && !u.isAnonymous) {
-          const id = NO_TO_ID[(u.email || '').split('@')[0].toUpperCase()];
+          db.collection('tsn_config').doc('empno').get().then((d) => { Object.assign(EMP_NO, (d.exists && d.data().map) || {}); }).catch(() => {}).then(() => {
+          const id = noToId((u.email || '').split('@')[0].toUpperCase());
           if (!id) { S.loginErr = '這個帳號沒有對應的員工，請找主管'; firebase.auth().signOut(); return; }
           S.authId = id; S.needLogin = false;
           if (!canSwitch() || !me) me = id;
           localStorage.setItem('tsn_preview_me', me);
           if (window.loadMine) window.loadMine();
           resolve(); render();
+          });
         } else { if (u) firebase.auth().signOut(); S.authId = ''; S.needLogin = true; render(); }
       });
     });
@@ -2002,6 +2031,15 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         S.punches = snap.docs.map((d) => { const p = d.data(); delete p.photo; return p; }); render();
       }, () => {});
       db.collection('tsn_config').doc('leave').onSnapshot((d) => { S.cfg = d.exists ? d.data() : {}; render(); }, () => {});
+      db.collection('tsn_config').doc('empno').onSnapshot((d) => { Object.assign(EMP_NO, (d.exists && d.data().map) || {}); render(); }, () => {});
+      // 用第二個 Firebase 連線開帳號，老闆／Cherry 自己不會被登出
+      window.addAccount = (id, no, mmdd) => {
+        const app2 = firebase.apps.find((a) => a.name === 'adder') || firebase.initializeApp(firebase.app().options, 'adder');
+        return app2.auth().createUserWithEmailAndPassword(no.toLowerCase() + LOGIN_DOMAIN, no + '-' + mmdd)
+          .then(() => app2.auth().signOut())
+          .then(() => db.collection('tsn_config').doc('empno').set({ map: { [id]: no } }, { merge: true }))
+          .then(() => db.collection('tsn_emp_profile').doc(id).set({ empNo: no }, { merge: true }));
+      };
       let unsubMine = [];
       window.loadMine = () => {
         unsubMine.forEach((u) => u()); unsubMine = []; S.profile = null; S.myAnnual = []; S.myPunches = []; S.myReqs = []; S.pend = []; S.photoPunches = [];
