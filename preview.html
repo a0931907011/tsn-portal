@@ -387,6 +387,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
       ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + fsCardHtml() + questCardHtml() : fsCardHtml()}
+      ${missedCardHtml()}
       ${thanksCardHtml()}
       <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
       ${annHtml(5)}
@@ -575,6 +576,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
   const myShiftOf = (id, d) => (S.shifts[keyOf(d)] || []).find((x) => x.empId === id);
   function reqSummary(r) {
+    if (r.kind === 'fix') return `🕘 補打卡 ${fmtD(r.date)} ${esc(r.label || '')}・班表 ${esc(r.sched || '')}・實際 <b>${esc(r.time || '')}</b>`;
     if (r.kind === 'ot') return `⏰ 加班 ${fmtD(r.date)} ${esc(r.from)}–${esc(r.to)}・${hrs(r.hours)}・${r.pay === 'comp' ? '換補休' : '領加班費'}`;
     const range = r.dateFrom === r.dateTo ? fmtD(r.dateFrom) : `${fmtD(r.dateFrom)} ～ ${fmtD(r.dateTo)}`;
     if (r.kind === 'promo') return `🎮 申請破關：<b>${esc(r.station || r.toName || '')}</b>`;
@@ -686,7 +688,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
-      h += `<div class="rq"><div class="t1"><span>${esc(r.name)}</span><span class="st st-wait">${r.kind === 'ot' ? '加班' : r.kind === 'promo' ? '闖關' : '請假'}</span></div>
+      h += `<div class="rq"><div class="t1"><span>${esc(r.name)}</span><span class="st st-wait">${r.kind === 'ot' ? '加班' : r.kind === 'promo' ? '闖關' : r.kind === 'fix' ? '補打卡' : '請假'}</span></div>
         <div style="font-size:17px;font-weight:700;margin-top:4px">${reqSummary(r)}</div>
         <div class="t2">${r.reason ? '事由：' + esc(r.reason) + '<br>' : ''}${(r.approvals || []).length ? stepTxt(r) + '<br>' : ''}申請時間 ${r.ts ? (() => { const d = new Date(r.ts); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })() : ''}</div>
         ${r.kind === 'leave' ? (r.proof ? `<img src="${esc(r.proof)}" alt="證明">` : (r.leaveKind === 'sick' ? '<div class="t2" style="color:#b03030;font-weight:700">⚠️ 還沒上傳就醫證明</div>' : '')) : ''}
@@ -793,7 +795,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       const ap = (r.approvals || []).concat([{ by: me, name: nameOf(me), level: myLevel(), at: new Date().toISOString() }]);
       const upd = ok ? { approvals: ap } : { status: 'rejected', rejectBy: nameOf(me), rejectNote: note || '', decidedAt: new Date().toISOString() };
       if (ok) { const tmp = Object.assign({}, r, upd); if (!nextLevel(tmp)) { upd.status = 'approved'; upd.decidedAt = new Date().toISOString(); } }
-      window.updateReq(r, upd).then(() => { if (r.kind === 'promo' && upd.status === 'approved') return promoApproved(Object.assign({}, r, upd)); }).then(() => toast(ok ? (upd.status === 'approved' ? '✅ 已核准' : '✅ 已核准，轉給老闆') : '已退回')).catch(() => toast('❌ 沒有存進去，請再試一次'));
+      window.updateReq(r, upd).then(() => { if (r.kind === 'promo' && upd.status === 'approved') return promoApproved(Object.assign({}, r, upd)); if (r.kind === 'fix' && upd.status === 'approved') return fixApproved(Object.assign({}, r, upd)); }).then(() => toast(ok ? (upd.status === 'approved' ? '✅ 已核准' : '✅ 已核准，轉給老闆') : '已退回')).catch(() => toast('❌ 沒有存進去，請再試一次'));
     });
     if (ok) return go();
     const note = prompt(`不核准 ${r.name} 的申請，原因（可以不填）：`, '');
@@ -1687,8 +1689,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const GEO_SITES = { madou: '麻豆', liujia: '六甲', motech: '茂迪' };
   let punchBusy = false, punchMsg = '', punchMsgCls = '', pendingPhoto = null;
   const nowHM = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
-  function punchEvents() {
-    const s = myShift(today0());
+  function punchEvents(day) {
+    const s = myShift(day || today0());
     const segs = s && (!s.leaveType || s.leaveType === 'work') ? segsOf(s) : [];
     const ev = [];
     segs.forEach((g, i) => {
@@ -1699,6 +1701,68 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return ev;
   }
   const myPunchesToday = () => S.punches.filter((p) => p.empId === me && p.date === isoOf(today0())).sort((a, b) => a.ts - b.ts);
+  // 每一筆打卡對應到「哪一段的上班／下班」（seg＋kind），不再照順序硬套，員工可以自己選要打哪一個時段
+  let punchSel = null; // 選中的時段序號；null＝自動選最接近現在的
+  const punchesOn = (iso) => iso === isoOf(today0()) ? myPunchesToday() : S.myPunches.filter((p) => p.date === iso);
+  const punchOf = (ev, list) => list.find((p) => p.seg === ev.seg && p.kind === ev.kind);
+  const fixReqOf = (iso, ev) => S.myReqs.find((r) => r.kind === 'fix' && r.date === iso && r.seg === ev.seg && r.pkind === ev.kind && r.status !== 'rejected' && r.status !== 'cancelled');
+  const MISS_AFTER = { in: 30, out: 120 }; // 班表時間過了多久還沒打，就算「忘記打卡」（分鐘）
+  function isMissed(iso, ev, list) {
+    if (punchOf(ev, list) || fixReqOf(iso, ev)) return false;
+    if (iso < isoOf(today0())) return true;
+    const later = list.some((p) => p.seg != null && (p.seg > ev.seg || (p.seg === ev.seg && ev.kind === 'in' && p.kind === 'out')));
+    return later || (!!ev.sched && toMin(nowHM()) - toMin(ev.sched) > MISS_AFTER[ev.kind]);
+  }
+  function autoSlot(evs, list) {
+    const now = toMin(nowHM()), open = evs.map((e, i) => i).filter((i) => !punchOf(evs[i], list));
+    if (!open.length) return null;
+    return open.reduce((best, i) => Math.abs(toMin(evs[i].sched || '00:00') - now) < Math.abs(toMin(evs[best].sched || '00:00') - now) ? i : best, open[0]);
+  }
+  function curEv() {
+    const evs = punchEvents(), mine = myPunchesToday();
+    if (!evs.length) return null;
+    const i = punchSel != null && evs[punchSel] && !punchOf(evs[punchSel], mine) ? punchSel : autoSlot(evs, mine);
+    return i == null ? null : evs[i];
+  }
+  // 最近 7 天忘記打卡（只看那天有打過至少一次卡的日子，避免系統上線前的日子全部變成漏打）
+  function missedList() {
+    const out = [];
+    for (let k = 7; k >= 0; k--) {
+      const d = addDays(today0(), -k), iso = isoOf(d), list = punchesOn(iso), evs = punchEvents(d);
+      if (k > 0 && !list.length) continue;
+      evs.forEach((ev) => { if (isMissed(iso, ev, list)) out.push({ iso, ev }); });
+    }
+    return out;
+  }
+  function missedCardHtml() {
+    if ((S.emps[me] || {}).virtual) return '';
+    const m = missedList(); if (!m.length) return '';
+    return `<button class="card" style="width:100%;text-align:left;border-color:#d63a2f;background:#fdecea" data-go="punch"><b style="font-size:19px;color:#b03030">⚠️ 你有 ${m.length} 筆忘記打卡 ›</b><div class="sub" style="margin-top:4px">${m.slice(0, 3).map((x) => `${fmtD(x.iso)} ${esc(x.ev.label)}（班表 ${esc(x.ev.sched)}）`).join('<br>')}<br>點進去申請補打卡</div></button>`;
+  }
+  function openFix(iso, seg, kind) {
+    const d = new Date(iso + 'T00:00:00'), ev = punchEvents(d).find((e) => e.seg === +seg && e.kind === kind);
+    if (!ev) return;
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="box"><h3>申請補打卡</h3><div class="sub">${fmtD(iso)} ${esc(ev.label)}・班表 ${esc(ev.sched)}${ev.loc ? '・' + esc(ev.loc) : ''}</div>
+      <div class="fld" style="margin-top:10px"><label>實際${ev.kind === 'in' ? '上班' : '下班'}時間</label><input type="time" id="fxT" value="${esc(ev.sched)}" style="font-size:22px;width:100%"></div>
+      <div class="fld"><label>原因（必填）</label><textarea id="fxWhy" rows="3" placeholder="例如：忘記打卡、手機沒電、GPS 抓不到"></textarea></div>
+      <div id="fxErr" class="pmsg bad"></div><button class="mbtn" id="fxOk">送出補打卡申請</button><button class="mbtn gray" id="fxNo">取消</button></div>`;
+    document.body.appendChild(m);
+    m.querySelector('#fxNo').onclick = () => m.remove();
+    m.querySelector('#fxOk').onclick = () => {
+      const t = m.querySelector('#fxT').value, why = m.querySelector('#fxWhy').value.trim();
+      if (!/^\d{2}:\d{2}$/.test(t)) { m.querySelector('#fxErr').textContent = '請填實際時間'; return; }
+      if (!why) { m.querySelector('#fxErr').textContent = '請寫原因'; return; }
+      const r = { kind: 'fix', empId: me, name: nameOf(me), date: iso, seg: ev.seg, pkind: ev.kind, label: ev.label, sched: ev.sched, loc: ev.loc || '', time: t, reason: why, status: 'pending', approvals: [], need: needOf('fix'), createdAt: new Date().toISOString(), ts: Date.now() };
+      m.querySelector('#fxOk').disabled = true;
+      window.saveReq(r).then(() => { m.remove(); toast('✅ 已送出補打卡申請，等主管審核'); render(); }).catch(() => { m.querySelector('#fxOk').disabled = false; m.querySelector('#fxErr').textContent = '沒有送出，請再試一次'; });
+    };
+  }
+  // 補打卡核准後，自動補一筆打卡紀錄
+  function fixApproved(r) {
+    const j = judge({ kind: r.pkind, sched: r.sched }, r.time);
+    return window.savePunch({ empId: r.empId, name: r.name, date: r.date, time: r.time, ts: Date.now(), kind: r.pkind, seg: r.seg, sched: r.sched, shiftLoc: r.loc || '', status: j.status, diffMin: j.diffMin, method: 'fix', reviewed: true, fixReq: r.id || '' });
+  }
   function judge(ev, hm) {
     if (!ev || !ev.sched) return { status: '臨時打卡', diffMin: 0 };
     const d = toMin(hm) - toMin(ev.sched);
@@ -1709,23 +1773,28 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function stChip(p) {
     if (!p) return '<span class="st st-none">還沒打</span>';
     if (p.method === 'photo' && !p.reviewed) return `<span class="st st-wait">照片・待主管確認</span>`;
+    if (p.method === 'fix') return `<span class="st st-wait">補打卡・${esc(p.status)}</span>`;
     const cls = { '正常': 'st-ok', '遲到': 'st-late', '早退': 'st-early', '超時': 'st-ot' }[p.status] || 'st-none';
     const extra = p.status === '遲到' || p.status === '早退' || p.status === '超時' ? ` ${p.diffMin} 分` : '';
     return `<span class="st ${cls}">${esc(p.status)}${extra}</span>`;
   }
   function viewPunch() {
-    const evs = punchEvents(), mine = myPunchesToday();
-    const next = evs[mine.length];
+    const evs = punchEvents(), mine = myPunchesToday(), iso = isoOf(today0());
+    const next = curEv(), open = evs.filter((e) => !punchOf(e, mine));
     const geoReady = Object.keys(GEO_SITES).some((k) => S.geo[k] && S.geo[k].verified);
     let h = `<div class="big-date" style="font-size:24px">打卡・${today0().getMonth() + 1}/${today0().getDate()}（${W[today0().getDay()]}）</div>`;
     h += `<div class="card punch" style="text-align:center">`;
     if (!evs.length) {
       h += `<div class="sub" style="font-size:18px">今天班表上沒有你的班。</div><div class="sub">如果是臨時來支援，一樣可以打卡，主管會看到。</div>`;
     }
+    if (evs.length && open.length > 1) {
+      h += `<div style="font-size:17px;font-weight:800;margin-bottom:8px">要打哪一個時段？</div><div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:12px">${evs.map((e, i) => punchOf(e, mine) ? '' : `<button data-pslot="${i}" style="font-size:17px;font-weight:800;padding:10px 14px;border-radius:12px;border:2px solid ${e === next ? '#12372a' : '#d6d0c4'};background:${e === next ? '#12372a' : '#fff'};color:${e === next ? '#fff' : '#12372a'}">${esc(e.label)}<br><small style="font-weight:600">${esc(e.sched)}</small></button>`).join('')}</div>`;
+    }
     if (evs.length && !next) {
       h += `<div style="font-size:60px">✅</div><div style="font-size:22px;font-weight:800">今天的卡都打完了</div><div class="sub">辛苦了！</div>`;
     } else {
       const ev = next || { kind: mine.length % 2 ? 'out' : 'in', label: mine.length % 2 ? '下班' : '上班', sched: '', loc: '' };
+      if (next && open.length > 1) h += `<div class="sub" style="margin-bottom:8px">已自動選最接近現在的時段，不對的話請點上面換</div>`;
       const photoMode = ev.loc === '台積電';
       h += `<button class="pbtn ${photoMode ? 'photo' : ''}" id="doPunch" ${punchBusy ? 'disabled' : ''}>${punchBusy ? '定位中…' : (photoMode ? '📷 ' : '') + esc(ev.label) + '打卡'}<small>${ev.sched ? '班表 ' + esc(ev.sched) : '臨時打卡'}${ev.loc ? '・' + esc(ev.loc) : ''}</small></button>`;
       h += photoMode ? `<div class="sub" style="margin-top:10px">台積電請拍照或上傳定位地圖截圖，主管確認後生效</div>`
@@ -1735,13 +1804,18 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (punchMsg) h += `<div class="pmsg ${punchMsgCls}">${punchMsg}</div>`;
     h += `</div>`;
     h += `<div class="h2">今天的打卡紀錄</div><div class="card">`;
-    const rows = Math.max(evs.length, mine.length);
-    if (!rows) h += `<div class="sub">還沒有打卡紀錄</div>`;
-    for (let i = 0; i < rows; i++) {
-      const ev = evs[i], p = mine[i];
-      h += `<div class="slot"><div class="l">${esc(ev ? ev.label : (p.kind === 'out' ? '下班' : '上班'))}<small>${ev ? '班表 ' + esc(ev.sched) + '・' + esc(ev.loc) : '臨時打卡'}</small></div><div class="r">${p ? esc(p.time) : '--:--'}<br>${stChip(p)}</div></div>`;
-    }
-    h += `</div><div class="card sub">⏱ 上班有 ${GRACE} 分鐘寬限；超過就算遲到。下班超過 ${OT_AFTER} 分鐘會記為超時，加班請另外申請。</div>`;
+    const extra = mine.filter((p) => !evs.some((e) => p.seg === e.seg && p.kind === e.kind));
+    if (!evs.length && !mine.length) h += `<div class="sub">還沒有打卡紀錄</div>`;
+    evs.forEach((ev) => {
+      const p = punchOf(ev, mine), fx = fixReqOf(iso, ev), miss = isMissed(iso, ev, mine);
+      const right = p ? `${esc(p.time)}<br>${stChip(p)}` : fx ? `--:--<br><span class="st st-wait">補打卡審核中 ${esc(fx.time)}</span>` : miss ? `--:--<br><span class="st st-late">⚠️ 忘記打卡</span><br><button class="alt" style="margin-top:4px;font-size:15px" data-fix="${iso}|${ev.seg}|${ev.kind}">申請補打卡</button>` : `--:--<br>${stChip(null)}`;
+      h += `<div class="slot"><div class="l">${esc(ev.label)}<small>班表 ${esc(ev.sched)}・${esc(ev.loc)}</small></div><div class="r">${right}</div></div>`;
+    });
+    extra.forEach((p) => { h += `<div class="slot"><div class="l">${p.kind === 'out' ? '下班' : '上班'}<small>臨時打卡</small></div><div class="r">${esc(p.time)}<br>${stChip(p)}</div></div>`; });
+    h += `</div>`;
+    const older = missedList().filter((x) => x.iso !== iso);
+    if (older.length) h += `<div class="h2">⚠️ 前幾天忘記打卡</div><div class="card">${older.map((x) => `<div class="slot"><div class="l">${fmtD(x.iso)} ${esc(x.ev.label)}<small>班表 ${esc(x.ev.sched)}・${esc(x.ev.loc)}</small></div><div class="r"><button class="alt" style="font-size:15px" data-fix="${x.iso}|${x.ev.seg}|${x.ev.kind}">申請補打卡</button></div></div>`).join('')}</div>`;
+    h += `<div class="card sub">忘記打卡怎麼辦？在上面按「申請補打卡」，填實際時間和原因，主管核准後就會補上。</div><div class="card sub">⏱ 上班有 ${GRACE} 分鐘寬限；超過就算遲到。下班超過 ${OT_AFTER} 分鐘會記為超時，加班請另外申請。</div>`;
     return h;
   }
   function pinOf(id) {
@@ -1766,7 +1840,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
   function buildRec(extra) {
-    const evs = punchEvents(), mine = myPunchesToday(), ev = evs[mine.length];
+    const mine = myPunchesToday(), ev = curEv();
     const hm = nowHM(), j = judge(ev, hm);
     return Object.assign({
       empId: me, name: nameOf(me), date: isoOf(today0()), time: hm, ts: Date.now(),
@@ -1776,7 +1850,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   }
   function finish(rec) {
     window.savePunch(rec).then(() => {
-      punchBusy = false;
+      punchBusy = false; punchSel = null;
       const tail = rec.method === 'photo' ? '（照片待主管確認）' : `（距${esc(rec.siteName)} ${rec.dist} 公尺）`;
       punchMsg = `✅ ${rec.kind === 'in' ? '上班' : '下班'}打卡成功 ${esc(rec.time)}・${esc(rec.status)}${rec.status !== '正常' && rec.diffMin ? ' ' + rec.diffMin + ' 分' : ''}${tail}`;
       punchMsgCls = 'good'; render();
@@ -1834,14 +1908,14 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
         pendingPhoto = c.toDataURL('image/jpeg', 0.6);
-        const ev = punchEvents()[myPunchesToday().length];
+        const ev = curEv();
         const m = document.createElement('div'); m.className = 'modal';
         m.innerHTML = `<div class="box"><h3>確認照片打卡</h3><div class="sub">${esc(ev ? ev.label : '臨時')}打卡・現在 ${nowHM()}</div><img class="ph" src="${pendingPhoto}"><button class="mbtn" id="phOk">送出打卡</button><button class="mbtn gray" id="phNo">重拍／取消</button></div>`;
         document.body.appendChild(m);
         m.querySelector('#phNo').onclick = () => { pendingPhoto = null; m.remove(); };
         m.querySelector('#phOk').onclick = () => {
           m.remove(); punchBusy = true; render();
-          const ev2 = punchEvents()[myPunchesToday().length];
+          const ev2 = curEv();
           finish(buildRec({ method: 'photo', photo: pendingPhoto, site: ev2 && ev2.loc === '台積電' ? 'tsmc' : '', siteName: ev2 ? ev2.loc : '', reviewed: false }));
           pendingPhoto = null;
         };
@@ -2044,10 +2118,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
-      const ev = punchEvents()[myPunchesToday().length];
+      const ev = curEv();
+      if (ev && ev.sched && Math.abs(toMin(nowHM()) - toMin(ev.sched)) > 180 && !confirm(`你選的是「${ev.label}」（班表 ${ev.sched}），現在是 ${nowHM()}，差很多喔。\n\n如果是之前忘記打卡，請按「取消」，改按那一格的「申請補打卡」。\n確定現在要打「${ev.label}」嗎？`)) return;
       return askPin(() => (ev && ev.loc === '台積電') ? pickPhoto() : gpsPunch());
     }
     if (b.id === 'photoPunch') return askPin(pickPhoto);
+    if (b.dataset.pslot != null) { punchSel = +b.dataset.pslot; punchMsg = ''; return render(); }
+    if (b.dataset.fix) { const [d, sg, k] = b.dataset.fix.split('|'); return openFix(d, sg, k); }
   });
 
   // ---------- 資料 ----------
@@ -2159,7 +2236,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         unsubMine.push(db.collection('tsn_emp_profile').doc(me).onSnapshot((d) => { S.profile = d.exists ? d.data() : null; render(); }, () => {}));
         unsubMine.push(col('shifts').where('empId', '==', me).where('leaveType', '==', 'annual').onSnapshot((snap) => { S.myAnnual = snap.docs.map((d) => d.data()); render(); }, () => {}));
         unsubMine.push(db.collection('tsn_punches').where('empId', '==', me).onSnapshot((snap) => {
-          S.myPunches = snap.docs.map((d) => { const p = d.data(); return { date: p.date, status: p.status, diffMin: p.diffMin, sched: p.sched, time: p.time, ts: p.ts }; }).sort((a, b) => a.ts - b.ts); render();
+          S.myPunches = snap.docs.map((d) => { const p = d.data(); return { date: p.date, status: p.status, diffMin: p.diffMin, sched: p.sched, time: p.time, ts: p.ts, kind: p.kind, seg: p.seg, method: p.method, reviewed: p.reviewed }; }).sort((a, b) => a.ts - b.ts); render();
         }, () => {}));
         unsubMine.push(db.collection('tsn_suggestions').where('empId', '==', me).onSnapshot((snap) => { S.mySugs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
         unsubMine.push(db.collection('tsn_requests').where('empId', '==', me).onSnapshot((snap) => { S.myReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {}));
