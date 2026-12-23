@@ -370,6 +370,100 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const lv = qty >= 60 ? ['o-high', '🔴 大單！內場建議提早 1 小時（08:30）上班'] : qty >= 30 ? ['o-mid', '⚠️ 單量偏多，內場建議提早 30 分鐘（09:00）上班'] : ['o-normal', '🟢 單量正常，照班表上班'];
     return `<div class="orders ${lv[0]}"><b>${qty}</b><div class="msg">份預訂單（${list.length} 筆）<br>${lv[1]}</div></div>`;
   }
+  // ===== 📦 訂單總表（從舊主管版搬過來，存同一個 tsn_orders）=====
+  // 淑德、老闆、Cherry（APPROVERS ≥4）可以登記／修改／刪除，看得到客人資料；一般員工只看到份數
+  const canOrders = () => ((window.TSN_DEMO_DATA ? APPROVERS[me] : APPROVERS[S.authId]) || 0) >= 4;
+  let ordDay = '', ordMsg = '';
+  function parseItems(text) {
+    return String(text || '').split(/[、；;，,\n]+/).map((x) => x.trim()).filter(Boolean).map((x) => {
+      const m = x.match(/^(.+?)[*×xX＊]\s*(\d+)/) || x.match(/^(.+?)\s+(\d+)\s*[份個碗盤]?$/);
+      return m ? { name: m[1].trim(), qty: parseInt(m[2], 10) || 1 } : { name: x, qty: 1 };
+    });
+  }
+  const ORD_SRC = ['電話', '官方LINE', '粉專', '肚肚'], ORD_TYPE = ['外送', '自取', '內用訂位'];
+  function viewOrders() {
+    if (!canOrders()) return `<div class="card">只有主管可以看訂單總表</div>`;
+    const t = today0(), iso = ordDay || isoOf(addDays(t, 1));
+    const d = new Date(iso + 'T00:00:00');
+    const list = S.orders.filter((o) => o.date === iso).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+    const quick = [0, 1, 2].map((k) => { const x = isoOf(addDays(t, k)); return `<button data-ordday="${x}" style="flex:1;padding:10px 4px;border-radius:12px;font-size:17px;font-weight:800;border:2px solid #12372a;background:${x === iso ? '#12372a' : '#fff'};color:${x === iso ? '#fff' : '#12372a'}">${['今天', '明天', '後天'][k]}<br><small style="font-weight:600">${addDays(t, k).getMonth() + 1}/${addDays(t, k).getDate()}</small></button>`; }).join('');
+    let h = `<div class="big-date">📦 訂單總表</div>
+      <div style="display:flex;gap:8px;margin:10px 0">${quick}</div>
+      <div class="fld" style="margin-top:0"><label>或選其他日期</label><input type="date" id="ordDate" value="${iso}" style="font-size:19px;width:100%"></div>
+      <button class="mbtn" data-ordnew="1" style="margin-top:12px">＋ 登記新訂單</button>
+      ${ordMsg ? `<div class="pmsg ok">${esc(ordMsg)}</div>` : ''}
+      <div class="card" style="margin-top:12px"><div style="font-size:19px;font-weight:800;margin-bottom:6px">${d.getMonth() + 1}月${d.getDate()}日（${W[d.getDay()]}）</div>${ordersHtml(d)}</div>`;
+    // 備料合計
+    const sum = {}; list.forEach((o) => parseItems(o.itemsSummary).forEach((it) => { if (!/詳見|未填/.test(it.name)) sum[it.name] = (sum[it.name] || 0) + it.qty; }));
+    const keys = Object.keys(sum).sort((a, b) => sum[b] - sum[a]);
+    if (keys.length) h += `<div class="h2">🍳 備料合計</div><div class="card">${keys.map((k) => `<div class="slot"><div class="l">${esc(k)}</div><div class="r"><b>${sum[k]}</b> 份</div></div>`).join('')}</div>`;
+    h += `<div class="h2">訂單明細（${list.length} 筆）</div>`;
+    if (!list.length) h += `<div class="card sub">這天還沒有訂單</div>`;
+    list.forEach((o) => {
+      h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:20px">${esc(o.time || '')} ${esc(o.customer || '')}</b><b style="font-size:20px;white-space:nowrap">${Number(o.qty) || 0} 份</b></div>
+        <div class="sub">${esc(o.orderType || '')}・${esc(o.source || '')}・${esc(SITE[o.site] || '麻豆')}${o.amount ? '・$' + esc(o.amount) : ''}</div>
+        <div style="font-size:18px;margin-top:6px">${esc(o.itemsSummary || '')}</div>
+        ${o.specialNote ? `<div style="font-size:17px;color:#b03030;margin-top:4px">⚠️ ${esc(o.specialNote)}</div>` : ''}
+        <div class="sub" style="margin-top:6px">${o.phone ? `📞 <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ''))}">${esc(o.phone)}</a>　` : ''}${o.address ? '📍 ' + esc(o.address) : ''}${o.taxId ? '　統編 ' + esc(o.taxId) : ''}</div>
+        ${o.photoDataUrl ? `<img src="${esc(o.photoDataUrl)}" alt="手寫單" style="width:100%;max-height:220px;object-fit:contain;margin-top:8px;border-radius:12px;background:#f4f1ea">` : ''}
+        <div class="sub" style="margin-top:4px">${o.createdBy ? '登記：' + esc(o.createdBy) : ''}</div>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="alt" style="flex:1" data-ordedit="${esc(o.docId)}">✏️ 修改</button><button class="alt" style="flex:1;color:#b03030" data-orddel="${esc(o.docId)}">🗑️ 刪除</button></div></div>`;
+    });
+    return h;
+  }
+  function openOrder(docId) {
+    const o = docId ? S.orders.find((x) => x.docId === docId) : null;
+    if (docId && !o) return;
+    const v = (k, dft) => esc(o && o[k] != null ? o[k] : (dft || ''));
+    const sel = (id, arr, cur) => `<select id="${id}" style="font-size:18px;width:100%">${arr.map((x) => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+    let photo = o ? (o.photoDataUrl || '') : '';
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="box" style="max-height:90vh;overflow:auto"><h3>${o ? '修改訂單' : '登記訂單'}</h3>
+      <div>
+      <div class="fld"><label>來源</label>${sel('odSrc', ORD_SRC, o ? o.source : '電話')}</div>
+      <div class="fld"><label>方式</label>${sel('odType', ORD_TYPE, o ? o.orderType : '外送')}</div>
+      <div class="fld"><label>店</label><select id="odSite" style="font-size:18px;width:100%">${['madou', 'liujia', 'motech', 'tsmc'].map((k) => `<option value="${k}" ${(o ? o.site : 'madou') === k ? 'selected' : ''}>${SITE[k]}</option>`).join('')}</select></div>
+      <div class="fld"><label>日期</label><input type="date" id="odDate" value="${v('date', ordDay || isoOf(addDays(today0(), 1)))}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>送達／取餐時間</label><input id="odTime" value="${v('time', '12:00')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>顧客／單位名稱（必填）</label><input id="odCust" value="${v('customer')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>電話</label><input id="odPhone" type="tel" value="${v('phone')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>外送地址／桌位</label><input id="odAddr" value="${v('address')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>餐點明細（例如：打拋餐盒*5、雙拼A*2）</label><textarea id="odItems" rows="3" style="font-size:18px;width:100%">${v('itemsSummary')}</textarea></div>
+      <div class="fld"><label>份數（照明細自動算，可以改）</label><input id="odQty" type="number" min="0" value="${v('qty')}" style="font-size:22px;width:100%"></div>
+      <div class="fld"><label>金額（選填）</label><input id="odAmt" type="number" min="0" value="${o && o.amount ? esc(o.amount) : ''}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>統編（選填）</label><input id="odTax" value="${v('taxId')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>特殊備註（例如：全部半飯）</label><input id="odNote" value="${v('specialNote')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><button class="alt" id="odPhoto" style="width:100%">📷 ${photo ? '換一張手寫單照片' : '拍手寫單照片（選填）'}</button><img id="odPrev" src="${esc(photo)}" alt="" style="${photo ? '' : 'display:none;'}width:100%;max-height:180px;object-fit:contain;margin-top:6px;border-radius:12px"></div>
+      </div>
+      <div id="odErr" class="pmsg bad"></div><button class="mbtn" id="odOk">${o ? '儲存修改' : '送出訂單'}</button><button class="mbtn gray" id="odNo">取消</button></div>`;
+    document.body.appendChild(m);
+    const q = (id) => m.querySelector('#' + id);
+    let qtyTouched = !!o;
+    const autoQty = () => { if (qtyTouched) return; const n = parseItems(q('odItems').value).reduce((a, it) => a + it.qty, 0); q('odQty').value = n || ''; };
+    q('odItems').oninput = autoQty; q('odQty').oninput = () => { qtyTouched = true; };
+    q('odNo').onclick = () => m.remove();
+    q('odPhoto').onclick = () => pickImage((u) => { photo = u; q('odPrev').src = u; q('odPrev').style.display = ''; q('odPhoto').textContent = '📷 換一張手寫單照片'; });
+    q('odOk').onclick = () => {
+      const cust = q('odCust').value.trim(), date = q('odDate').value, items = q('odItems').value.trim();
+      const qty = parseInt(q('odQty').value, 10) || parseItems(items).reduce((a, it) => a + it.qty, 0);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { q('odErr').textContent = '請選日期'; return; }
+      if (!cust) { q('odErr').textContent = '請填顧客／單位名稱'; return; }
+      if (!qty) { q('odErr').textContent = '請填餐點明細或份數'; return; }
+      const rec = { date, time: q('odTime').value.trim() || '12:00', site: q('odSite').value, source: q('odSrc').value, orderType: q('odType').value,
+        customer: cust, phone: q('odPhone').value.trim(), address: q('odAddr').value.trim() || (q('odType').value === '外送' ? '' : '現場自取'), taxId: q('odTax').value.trim(),
+        qty, amount: parseInt(q('odAmt').value, 10) || 0, itemsSummary: items || (photo ? '詳見手寫單照片' : '未填明細'), specialNote: q('odNote').value.trim(), photoDataUrl: photo || '' };
+      if (!o) Object.assign(rec, { id: 'ORD-' + String(Date.now()).slice(-6), checked: true, createdBy: nameOf(me), createdAt: new Date().toISOString() });
+      else rec.updatedBy = nameOf(me), rec.updatedAt = new Date().toISOString();
+      q('odOk').disabled = true;
+      window.saveOrder(rec, o ? o.docId : '').then(() => { m.remove(); ordDay = date; ordMsg = `✅ 已${o ? '修改' : '登記'}：${cust} ${qty} 份`; render(); })
+        .catch(() => { q('odOk').disabled = false; q('odErr').textContent = '沒有存成功，請再試一次'; });
+    };
+  }
+  function ordersCardHtml() {
+    if (!canOrders()) return '';
+    const tm = isoOf(addDays(today0(), 1)), n = S.orders.filter((o) => o.date === tm), qty = n.reduce((a, o) => a + (Number(o.qty) || 0), 0);
+    return `<button class="card" style="width:100%;text-align:left;border-color:#12372a" data-go="orders"><b style="font-size:19px">📦 訂單總表・登記訂單 ›</b><div class="sub" style="margin-top:4px">明天 ${n.length} 筆、${qty} 份</div></button>`;
+  }
   function annHtml(max) {
     const t = isoOf(today0());
     const list = S.anns.filter((a) => !a.until || a.until >= t).slice(0, max || 99);
@@ -387,6 +481,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
       ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + fsCardHtml() + questCardHtml() : fsCardHtml()}
+      ${ordersCardHtml()}
       ${missedCardHtml()}
       ${thanksCardHtml()}
       <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
@@ -684,7 +779,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
     const list = pendingForMe(), ph = S.photoPunches.filter((p) => !p.reviewed);
-    let pre = sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
+    let pre = ordersCardHtml() + sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
@@ -1994,8 +2089,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = canSwitch() ? nameOf(me) + ' ▾' : nameOf(me) + '・登出';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || ((tab === 'fs' || tab === 'thanks') && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'thanks' ? viewThanks() : tab === 'fs' ? viewFs() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || ((tab === 'fs' || tab === 'thanks' || tab === 'orders') && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'thanks' ? viewThanks() : tab === 'orders' ? viewOrders() : tab === 'fs' ? viewFs() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     if (tab === 'close' && closeTab === 'form') updateCloseCalc();
@@ -2004,6 +2099,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 
   document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.cf) updateCloseCalc(); });
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'ordDate' && e.target.value) { ordDay = e.target.value; ordMsg = ''; return render(); }
     if (e.target.id === 'cDate') { closeDate = e.target.value; closeMsg = ''; return render(); }
     if (e.target.id === 'rqPart') $('rf').dataset.part = e.target.checked ? 'yes' : 'no';
     if (e.target.dataset.onb != null) return toggleOnboard(+e.target.dataset.onb, e.target.checked);
@@ -2114,7 +2210,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.logout) { if (confirm('確定要登出嗎？')) logout(); return; }
     if (b.id === 'meBtn') { if (!canSwitch()) { if (confirm('確定要登出嗎？')) logout(); return; } me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
-    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'fs') { fsStep = 'read'; fsAns = {}; fsMsg = ''; fsEdit = null; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'fs') { fsStep = 'read'; fsAns = {}; fsMsg = ''; fsEdit = null; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'orders') { ordDay = ''; ordMsg = ''; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
@@ -2123,6 +2219,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       return askPin(() => (ev && ev.loc === '台積電') ? pickPhoto() : gpsPunch());
     }
     if (b.id === 'photoPunch') return askPin(pickPhoto);
+    if (b.dataset.ordday) { ordDay = b.dataset.ordday; ordMsg = ''; return render(); }
+    if (b.dataset.ordnew) return openOrder('');
+    if (b.dataset.ordedit) return openOrder(b.dataset.ordedit);
+    if (b.dataset.orddel) { const o = S.orders.find((x) => x.docId === b.dataset.orddel); if (!o || !confirm(`確定要刪除 ${o.date} ${o.customer}（${o.qty} 份）這張訂單嗎？`)) return; return window.delOrder(o.docId).then(() => { ordMsg = `🗑️ 已刪除 ${o.customer} 的訂單`; render(); }).catch(() => toast('沒有刪除成功，請再試一次')); }
     if (b.dataset.pslot != null) { punchSel = +b.dataset.pslot; punchMsg = ''; return render(); }
     if (b.dataset.fix) { const [d, sg, k] = b.dataset.fix.split('|'); return openFix(d, sg, k); }
   });
@@ -2137,6 +2237,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     D.employees.forEach((e) => { S.emps[e.id] = e; }); addVirtual(); dropResigned();
     setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; }); S.anns = D.anns || []; S.orders = D.orders || []; S.geo = D.geo || {}; S.portalEmps = D.portalEmps || []; S.punches = D.punches || [];
     window.savePunch = (r) => { S.punches.push(r); return Promise.resolve(); };
+    S.orders.forEach((o, i) => { if (!o.docId) o.docId = 'o' + i; });
+    window.saveOrder = (r, id) => { if (id) Object.assign(S.orders.find((o) => o.docId === id), r); else S.orders.push(Object.assign({ docId: 'o' + Date.now() }, r)); return Promise.resolve(); };
+    window.delOrder = (id) => { S.orders = S.orders.filter((o) => o.docId !== id); return Promise.resolve(); };
     S.cfg = D.cfg || {}; S.profile = (D.profiles || {})[me] || null; S.myAnnual = D.shifts.filter((x) => x.empId === me && x.leaveType === 'annual'); S.myPunches = (D.punches || []).filter((x) => x.empId === me);
     window.loadMine = () => { S.profile = (D.profiles || {})[me] || null; S.myAnnual = D.shifts.filter((x) => x.empId === me && x.leaveType === 'annual'); };
     window.leaveRequest = (k) => { const r = leaveDoc(k); (S.shifts[k] = (S.shifts[k] || []).filter((x) => x.empId !== me)).push(r); return Promise.resolve(); };
@@ -2337,9 +2440,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         S.anns = snap.docs.map((d) => d.data()); render();
       }, () => {});
       const t0 = today0();
-      db.collection('tsn_orders').where('date', '>=', isoOf(addDays(t0, -1))).where('date', '<=', isoOf(addDays(t0, 14))).onSnapshot((snap) => {
-        S.orders = snap.docs.map((d) => { const o = d.data(); return { date: o.date, qty: o.qty, site: o.site }; }); render();
+      // 主管看得到整張訂單（客人、電話、地址）；一般員工只留日期、份數、店
+      db.collection('tsn_orders').where('date', '>=', isoOf(addDays(t0, -7))).where('date', '<=', isoOf(addDays(t0, 60))).onSnapshot((snap) => {
+        S.orders = snap.docs.map((d) => { const o = d.data(); return canOrders() ? Object.assign({}, o, { docId: d.id }) : { date: o.date, qty: o.qty, site: o.site }; }); render();
       }, () => {});
+      window.saveOrder = (r, id) => id ? db.collection('tsn_orders').doc(id).set(r, { merge: true }) : db.collection('tsn_orders').add(r);
+      window.delOrder = (id) => db.collection('tsn_orders').doc(id).delete();
       const t = today0(), pfx = [t, new Date(t.getFullYear(), t.getMonth() + 1, 1)].map((d) => `${d.getFullYear()}_${d.getMonth() + 1}_`);
       let loaded = 0;
       pfx.forEach((p) => {
