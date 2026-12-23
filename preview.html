@@ -387,6 +387,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
       ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + fsCardHtml() + questCardHtml() : fsCardHtml()}
+      ${thanksCardHtml()}
       <div class="card" style="margin-top:12px">${dayBlock(t)}${eventHtml(t)}${ordersHtml(t)}</div>
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
@@ -416,7 +417,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       h += `<div class="card day ${i === 0 ? 'today' : ''} ${we ? 'we' : ''}"><div class="d"><b>${d.getDate()}</b><span>${i === 0 ? '今天' : '週' + W[d.getDay()]}</span></div><div class="body">${body}${eventHtml(d)}</div></div>`;
     }
     // 老闆希望「請假」放在不明顯的位置
-    if (!(S.emps[me] || {}).virtual) h += `<button class="card" style="width:100%;text-align:left" data-go="intro"><b style="font-size:18px">📘 認識泰膳娘・制度・五感恩 ›</b></button>`;
+    h += `<button class="card" style="width:100%;text-align:left" data-go="intro"><b style="font-size:18px">📘 認識泰膳娘・制度・五感恩 ›</b></button>`;
     if (!(S.emps[me] || {}).virtual) h += `<button class="lowlink" data-req="leave">請假申請（需先找好代班人員）</button>`;
     if (canChangePw()) h += `<button class="lowlink" data-chpw="1">🔑 修改密碼</button>`;
     return h;
@@ -976,10 +977,32 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     h += `<div class="card"><b style="color:#d63a2f">價值觀</b> <span class="pay">草稿</span><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>善念：先替客人與夥伴著想</li><li>美味：每一份都是同一個味道</li><li>承擔：自己的站自己顧好</li><li>感恩：每天說出五件感謝的事</li></ul></div>`;
     h += `<div class="card"><b style="color:#d63a2f">請假制度</b><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>請假要<b>自己找到代班人</b>，找不到須老闆同意，否則以曠職計</li><li>事假提前 <b>3 天</b>、特休提前 <b>1 個月</b>排</li><li>病假須附診斷或就診證明</li></ul></div>`;
     h += `<div class="card"><b style="color:#d63a2f">服裝儀容</b><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7"><li>不穿牛仔褲、不穿拖鞋（須包覆防滑鞋）</li><li>指甲修剪乾淨，不做美甲</li><li>不配戴飾品</li></ul></div>`;
-    if (!virt) h += `<div class="card"><b style="color:#d63a2f">今日五感恩</b><div class="sub">寫下今天想感謝的五件事，老闆和夥伴都看得到。</div><textarea id="gtTxt" rows="5" style="width:100%;font-size:17px;margin-top:8px" placeholder="1. 感謝……&#10;2. 感謝……"></textarea><button class="mbtn" data-gtsend="1">送出</button></div>`;
+    h += `<div class="card"><b style="color:#d63a2f">今日五感恩</b><div class="sub">寫下今天想感謝的五件事，老闆和夥伴都看得到。</div><textarea id="gtTxt" rows="5" style="width:100%;font-size:17px;margin-top:8px" placeholder="1. 感謝……&#10;2. 感謝……"></textarea><button class="mbtn" data-gtsend="1">送出</button></div>`;
     const list = S.thanks.slice().sort((a, b) => b.ts - a.ts).slice(0, 20);
     if (list.length) h += `<div class="h2">大家的五感恩</div><div class="card">${list.map((x) => `<div class="rq"><div class="t1"><span>${esc(x.name)}</span><span class="sub" style="font-size:14px">${fmtD(x.date)}</span></div><div style="white-space:pre-wrap;font-size:16px;margin-top:4px">${esc(x.text)}</div></div>`).join('')}</div>`;
     return h;
+  }
+  // 五感恩：「今天」首頁大家都看得到（含老闆、Cherry），點進去寫＋看全部
+  function thanksCardHtml() {
+    const td = isoOf(today0()), today = S.thanks.filter((x) => x.date === td).sort((a, b) => b.ts - a.ts);
+    const first = (t) => esc(String(t || '').split('\n').find((l) => l.trim()) || '');
+    const mine = today.some((x) => x.empId === me);
+    return `<button class="card" style="width:100%;text-align:left;border-color:#e0a13a" data-go="thanks">
+      <b style="font-size:19px">🙏 今日五感恩・${today.length ? `今天已有 ${today.length} 人寫` : '今天還沒有人寫'} ›</b>
+      ${today.slice(0, 3).map((x) => `<div style="font-size:16px;margin-top:6px"><b>${esc(x.name)}</b>：${first(x.text)}</div>`).join('')}
+      <div class="sub" style="margin-top:6px">${mine ? '✅ 你今天寫過了，點進去看大家的' : '點這裡寫下今天想感謝的五件事'}</div></button>`;
+  }
+  function viewThanks() {
+    let h = `<div class="big-date" style="font-size:24px">🙏 五感恩</div>`;
+    h += `<div class="card"><b style="color:#d63a2f">寫下今天想感謝的五件事</b><div class="sub">送出後大家都看得到。</div><textarea id="gtTxt" rows="5" style="width:100%;font-size:17px;margin-top:8px" placeholder="1. 感謝……&#10;2. 感謝……&#10;3. 感謝……&#10;4. 感謝……&#10;5. 感謝……"></textarea><button class="mbtn" data-gtsend="1">送出</button></div>`;
+    const list = S.thanks.slice().sort((a, b) => b.ts - a.ts);
+    if (!list.length) return h + '<div class="card"><div class="sub">還沒有人寫，當第一個吧 😊</div></div>';
+    let last = '';
+    list.forEach((x) => {
+      if (x.date !== last) { if (last) h += '</div>'; last = x.date; h += `<div class="h2">${x.date === isoOf(today0()) ? '今天' : fmtD(x.date)}</div><div class="card">`; }
+      h += `<div class="rq"><div class="t1"><span>${esc(x.name)}</span></div><div style="white-space:pre-wrap;font-size:16px;margin-top:4px">${esc(x.text)}</div></div>`;
+    });
+    return h + '</div>';
   }
   function toggleOnboard(i, on) {
     const q = questOf(me), cur = q.onboard.filter((x) => x !== i);
@@ -989,7 +1012,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const t = (($('gtTxt') || {}).value || '').trim();
     if (!t) return toast('請先寫下想感謝的事');
     window.saveThanks({ empId: me, name: nameOf(me), text: t, date: isoOf(today0()), ts: Date.now() }).then(() => {
-      const q = questOf(me); if (!q.onboard.includes(5)) window.saveQuest(me, { onboard: q.onboard.concat([5]) });
+      if (!(S.emps[me] || {}).virtual) { const q = questOf(me); if (!q.onboard.includes(5)) window.saveQuest(me, { onboard: q.onboard.concat([5]) }); }
+      const box = $('gtTxt'); if (box) box.value = '';
       toast('✅ 已送出，謝謝你的五感恩'); render();
     }).catch(() => toast('❌ 沒有送出，請再試一次'));
   }
@@ -1896,8 +1920,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = canSwitch() ? nameOf(me) + ' ▾' : nameOf(me) + '・登出';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || (tab === 'fs' && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'fs' ? viewFs() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro') && b.dataset.tab === 'mine') || ((tab === 'fs' || tab === 'thanks') && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'thanks' ? viewThanks() : tab === 'fs' ? viewFs() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     if (tab === 'close' && closeTab === 'form') updateCloseCalc();
@@ -2181,7 +2205,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       db.collection('tsn_config').doc('pay').onSnapshot((d) => { S.payCfg = d.exists ? d.data() : {}; render(); }, () => {});
       window.saveQuest = (id, d) => db.collection('tsn_quest').doc(id).set(d, { merge: true });
       window.saveSug = (x) => db.collection('tsn_suggestions').add(x);
-      db.collection('tsn_gratitude').orderBy('ts', 'desc').limit(30).onSnapshot((snap) => { S.thanks = snap.docs.map((d) => d.data()); render(); }, () => {});
+      db.collection('tsn_gratitude').orderBy('ts', 'desc').limit(100).onSnapshot((snap) => { S.thanks = snap.docs.map((d) => d.data()); render(); }, () => {});
       window.saveThanks = (x) => db.collection('tsn_gratitude').add(x);
       loadFs60();
       db.collection('tsn_fs_lessons').where('date', '>=', isoOf(addDays(today0(), -3))).onSnapshot((snap) => { S.fsLessons = {}; snap.docs.forEach((d) => { S.fsLessons[d.id] = d.data(); }); render(); }, () => {});
