@@ -1859,7 +1859,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return window.savePunch({ empId: r.empId, name: r.name, date: r.date, time: r.time, ts: Date.now(), kind: r.pkind, seg: r.seg, sched: r.sched, shiftLoc: r.loc || '', status: j.status, diffMin: j.diffMin, method: 'fix', reviewed: true, fixReq: r.id || '' });
   }
   // ===== 📊 打卡報表：每週紅綠燈＋月報表（給會計核薪）=====
-  const canReport = () => ((window.TSN_DEMO_DATA ? APPROVERS[me] : APPROVERS[S.authId]) || 0) >= 5;
+  const canReport = () => ((window.TSN_DEMO_DATA ? APPROVERS[me] : APPROVERS[S.authId]) || 0) >= 4; // 淑德、老闆、Cherry
   let repTab = 'week', repWeek = '', repMonth = '', repCache = {}, repBusy = '', repErr = '';
   const monOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const METHOD = { gps: 'GPS', photo: '照片', fix: '補打卡' };
@@ -1953,7 +1953,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return csvDownload(`泰膳娘出勤統計_${tag}.csv`, rows);
   }
   function viewReport() {
-    if (!canReport()) return `<div class="card">只有老闆、Cherry 可以看打卡報表</div>`;
+    if (!canReport()) return `<div class="card">只有淑德、老闆、Cherry 可以看打卡報表</div>`;
     const [a, b] = repRange(), R = repData();
     const tabBtn = (k, t) => `<button data-reptab="${k}" style="flex:1;padding:12px 4px;border-radius:12px;font-size:17px;font-weight:800;border:2px solid #12372a;background:${repTab === k ? '#12372a' : '#fff'};color:${repTab === k ? '#fff' : '#12372a'}">${t}</button>`;
     let h = `<div class="big-date">📊 打卡報表</div><div style="display:flex;gap:8px;margin:10px 0">${tabBtn('week', '🚦 每週紅綠燈')}${tabBtn('month', '💰 月報表（會計）')}</div>
