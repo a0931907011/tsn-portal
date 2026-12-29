@@ -381,6 +381,70 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     });
   }
   const ORD_SRC = ['電話', '官方LINE', '粉專', '肚肚'], ORD_TYPE = ['外送', '自取', '內用訂位'];
+  // ===== 📋 貼上 LINE／粉專訂單訊息，自動拆成表單欄位 =====
+  const CN_NUM = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+  const cnNum = (x) => { if (/^\d+$/.test(x)) return +x; if (x.length === 1) return CN_NUM[x] || 0; if (x[0] === '十') return 10 + (CN_NUM[x[1]] || 0); if (x[1] === '十') return (CN_NUM[x[0]] || 0) * 10 + (CN_NUM[x[2]] || 0); return 0; };
+  function parseOrderMsg(text, base) {
+    const t0 = base || today0(), r = { found: [] };
+    let s = String(text || '').replace(/\r/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/：/g, ':');
+    // 電話
+    const ph = s.match(/(?:^|[^\d])(09\d{2}[-\s]?\d{3}[-\s]?\d{3}|0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4})(?!\d)/);
+    if (ph) { r.phone = ph[1].replace(/\s/g, ''); s = s.replace(ph[1], ' '); r.found.push('電話'); }
+    // 統編
+    const tx = s.match(/統[一編][編號]?\s*:?\s*(\d{8})/); if (tx) { r.taxId = tx[1]; s = s.replace(tx[0], ' '); r.found.push('統編'); }
+    // 日期
+    const iso = (d) => isoOf(d);
+    let dm;
+    if ((dm = s.match(/大後天/))) r.date = iso(addDays(t0, 3));
+    else if ((dm = s.match(/後天/))) r.date = iso(addDays(t0, 2));
+    else if ((dm = s.match(/明天|明日/))) r.date = iso(addDays(t0, 1));
+    else if ((dm = s.match(/今天|今日/))) r.date = iso(t0);
+    else if ((dm = s.match(/(\d{1,2})\s*[\/月.]\s*(\d{1,2})\s*[日號]?/))) {
+      const mo = +dm[1], da = +dm[2];
+      if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) { let d = new Date(t0.getFullYear(), mo - 1, da); if (d < addDays(t0, -7)) d = new Date(t0.getFullYear() + 1, mo - 1, da); r.date = iso(d); } else dm = null;
+    } else if ((dm = s.match(/(?:週|星期|禮拜)([一二三四五六日天])/))) {
+      const w = '日一二三四五六'.indexOf(dm[1] === '天' ? '日' : dm[1]); let k = (w - t0.getDay() + 7) % 7; r.date = iso(addDays(t0, k));
+    }
+    if (dm && r.date) { s = s.replace(dm[0], ' '); r.found.push('日期'); }
+    // 時間
+    const tm = s.match(/(早上|上午|中午|下午|晚上)?\s*(\d{1,2})\s*(?:[:點](\d{1,2}|半)?)\s*(分)?\s*(前|左右|送到|到)?/);
+    if (tm && (tm[0].includes(':') || tm[0].includes('點'))) {
+      let h = +tm[2], m = tm[3] === '半' ? 30 : +(tm[3] || 0);
+      if ((tm[1] === '下午' || tm[1] === '晚上') && h < 12) h += 12;
+      if (h <= 23 && m <= 59) { r.time = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (tm[5] === '前' ? '前' : ''); s = s.replace(tm[0], ' '); r.found.push('時間'); }
+    } else if (/中午/.test(s)) { r.time = '12:00'; r.found.push('時間'); }
+    // 外送／自取／內用
+    if (/外送|送到|送至|送去|幫我送/.test(s)) r.orderType = '外送';
+    else if (/自取|來拿|去拿|取餐|過去拿/.test(s)) r.orderType = '自取';
+    else if (/內用|訂位|訂桌|位子/.test(s)) r.orderType = '內用訂位';
+    // 一行一行看：稱呼、地址、備註、餐點
+    const items = [], notes = [];
+    const toks = [];
+    s.split(/\n|[，,；;。、]/).map((x) => x.trim()).filter(Boolean).forEach((ln) => {
+      if (/^(?:地址|送到|送至|外送地址|地點)\s*:?/.test(ln) || /[路街道巷弄段].*號/.test(ln)) return toks.push(ln); // 地址整行保留
+      ln.split(/\s+/).forEach((w) => {
+        if (toks.length && /^[*×xX＊]?\s*(\d+|[一二兩三四五六七八九十]{1,3})\s*[份個盒碗盤杯]?$/.test(w) && !/\d$|[份個盒碗盤杯]$/.test(toks[toks.length - 1])) toks[toks.length - 1] += ' ' + w; else toks.push(w);
+      });
+    });
+    toks.forEach((ln) => {
+      let m;
+      if ((m = ln.match(/^(?:姓名|稱呼|訂購人|名字|聯絡人|單位|公司)\s*:?\s*(.+)$/))) { if (!r.customer) r.customer = m[1].trim(); return; }
+      if ((m = ln.match(/^(?:地址|送到|送至|外送地址|地點)\s*:?\s*(.+)$/))) { r.address = m[1].trim(); return; }
+      if (!r.address && /[路街道巷弄段].*號|[市區鄉鎮里].*[路街].*/.test(ln) && !/[*×xX＊]\s*\d/.test(ln)) { r.address = ln.replace(/^(請)?(幫我)?(送到|送至|送)\s*/, ''); return; }
+      if (!r.address && /哨口|大樓|\d+樓|門口|工廠|廠區|園區|學校|醫院|公所/.test(ln) && !/[*×xX＊]\s*\d/.test(ln)) { r.address = ln; return; }
+      if ((m = ln.match(/^(?:備註|註)\s*:?\s*(.+)$/))) { notes.push(m[1].trim()); return; }
+      const im = ln.match(/^(.*?[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9]*?)\s*[*×xX＊]\s*(\d+)\s*[份個盒碗盤杯]?$/) || ln.match(/^(.*?[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z]*?)\s*(\d+|[一二兩三四五六七八九十]{1,3})\s*[份個盒碗盤杯]$/);
+      if (im) { const name = im[1].replace(/^(我要|要|訂|想訂|幫我訂|另外|還有|再)\s*/, '').trim(), q = cnNum(im[2]); if (name && q) { items.push({ name, qty: q }); return; } }
+      if (/半飯|不要|去冰|少冰|微冰|不辣|小辣|微辣|大辣|加辣|飯少|分開裝|餐具|收據|發票/.test(ln)) { notes.push(ln); return; }
+      if (!r.customer && (m = ln.match(/([\u4e00-\u9fa5]{1,3}(?:小姐|先生|太太|老師|主任|經理))/))) r.customer = m[1];
+    });
+    if (items.length) { r.itemsSummary = items.map((x) => `${x.name}*${x.qty}`).join('、'); r.qty = items.reduce((a, x) => a + x.qty, 0); r.found.push(`${items.length} 樣餐點（${r.qty} 份）`); }
+    if (r.customer) r.found.push('稱呼');
+    if (r.address) r.found.push('地址');
+    if (notes.length) { r.specialNote = notes.join('；'); r.found.push('備註'); }
+    if (r.orderType) r.found.push(r.orderType);
+    return r;
+  }
   function viewOrders() {
     if (!canOrders()) return `<div class="card">只有主管可以看訂單總表</div>`;
     const t = today0(), iso = ordDay || isoOf(addDays(t, 1));
@@ -390,7 +454,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     let h = `<div class="big-date">📦 訂單總表</div>
       <div style="display:flex;gap:8px;margin:10px 0">${quick}</div>
       <div class="fld" style="margin-top:0"><label>或選其他日期</label><input type="date" id="ordDate" value="${iso}" style="font-size:19px;width:100%"></div>
-      <button class="mbtn" data-ordnew="1" style="margin-top:12px">＋ 登記新訂單</button>
+      <button class="mbtn" data-ordpaste="1" style="margin-top:12px;background:#06c755">📋 貼上 LINE／粉專訂單訊息</button>
+      <button class="mbtn gray" data-ordnew="1">＋ 自己填（電話、到店訂餐）</button>
       ${ordMsg ? `<div class="pmsg ok">${esc(ordMsg)}</div>` : ''}
       <div class="card" style="margin-top:12px"><div style="font-size:19px;font-weight:800;margin-bottom:6px">${d.getMonth() + 1}月${d.getDate()}日（${W[d.getDay()]}）</div>${ordersHtml(d)}</div>`;
     // 備料合計
@@ -406,12 +471,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         ${o.specialNote ? `<div style="font-size:17px;color:#b03030;margin-top:4px">⚠️ ${esc(o.specialNote)}</div>` : ''}
         <div class="sub" style="margin-top:6px">${o.phone ? `📞 <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ''))}">${esc(o.phone)}</a>　` : ''}${o.address ? '📍 ' + esc(o.address) : ''}${o.taxId ? '　統編 ' + esc(o.taxId) : ''}</div>
         ${o.photoDataUrl ? `<img src="${esc(o.photoDataUrl)}" alt="手寫單" style="width:100%;max-height:220px;object-fit:contain;margin-top:8px;border-radius:12px;background:#f4f1ea">` : ''}
+        ${o.rawMsg ? `<details style="margin-top:6px"><summary class="sub">💬 客人原始訊息</summary><div style="white-space:pre-wrap;font-size:16px;background:#f4f1ea;border-radius:10px;padding:8px;margin-top:4px">${esc(o.rawMsg)}</div></details>` : ''}
         <div class="sub" style="margin-top:4px">${o.createdBy ? '登記：' + esc(o.createdBy) : ''}</div>
         <div style="display:flex;gap:8px;margin-top:8px"><button class="alt" style="flex:1" data-ordedit="${esc(o.docId)}">✏️ 修改</button><button class="alt" style="flex:1;color:#b03030" data-orddel="${esc(o.docId)}">🗑️ 刪除</button></div></div>`;
     });
     return h;
   }
-  function openOrder(docId) {
+  function openOrder(docId, paste) {
     const o = docId ? S.orders.find((x) => x.docId === docId) : null;
     if (docId && !o) return;
     const v = (k, dft) => esc(o && o[k] != null ? o[k] : (dft || ''));
@@ -419,6 +485,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     let photo = o ? (o.photoDataUrl || '') : '';
     const m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = `<div class="box" style="max-height:90vh;overflow:auto"><h3>${o ? '修改訂單' : '登記訂單'}</h3>
+      ${o ? '' : `<div style="background:#eafaf0;border:2px solid #06c755;border-radius:14px;padding:10px;margin-top:6px"><button class="mbtn" id="odPaste" style="margin-top:0;background:#06c755">📋 貼上客人的訂餐訊息</button>
+        <textarea id="odRaw" rows="3" placeholder="或長按這裡 → 貼上（先在 LINE／粉專長按客人訊息 → 複製）" style="font-size:17px;width:100%;margin-top:8px"></textarea><div id="odParsed" class="sub" style="margin-top:4px"></div></div>`}
       <div>
       <div class="fld"><label>來源</label>${sel('odSrc', ORD_SRC, o ? o.source : '電話')}</div>
       <div class="fld"><label>方式</label>${sel('odType', ORD_TYPE, o ? o.orderType : '外送')}</div>
@@ -442,6 +510,26 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const autoQty = () => { if (qtyTouched) return; const n = parseItems(q('odItems').value).reduce((a, it) => a + it.qty, 0); q('odQty').value = n || ''; };
     q('odItems').oninput = autoQty; q('odQty').oninput = () => { qtyTouched = true; };
     q('odNo').onclick = () => m.remove();
+    let raw = o ? (o.rawMsg || '') : '';
+    const fill = (txt) => {
+      raw = String(txt || '').trim(); if (!raw) return;
+      const r = parseOrderMsg(raw), set = (id, v) => { if (v != null && v !== '') q(id).value = v; };
+      if (q('odSrc').value === '電話') q('odSrc').value = '官方LINE';
+      set('odDate', r.date); set('odTime', r.time); set('odType', r.orderType); set('odCust', r.customer); set('odPhone', r.phone); set('odAddr', r.address); set('odTax', r.taxId); set('odNote', r.specialNote);
+      if (r.itemsSummary) { q('odItems').value = r.itemsSummary; qtyTouched = false; autoQty(); }
+      q('odParsed').innerHTML = r.found.length ? `✅ 已帶入：${esc(r.found.join('、'))}<br><b style="color:#b03030">請檢查一下，沒填到的自己補，再按「送出訂單」</b>` : '<b style="color:#b03030">⚠️ 看不出訂單內容，請自己填下面的欄位</b>';
+    };
+    if (!o) {
+      let tmr = null;
+      q('odRaw').oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => fill(q('odRaw').value), 300); };
+      const fromClip = () => {
+        if (!navigator.clipboard || !navigator.clipboard.readText) { q('odParsed').innerHTML = '這支手機不能直接讀剪貼簿，請長按上面的框框 → 貼上'; q('odRaw').focus(); return; }
+        navigator.clipboard.readText().then((txt) => { if (!String(txt || '').trim()) { q('odParsed').innerHTML = '剪貼簿是空的：請先在 LINE／粉專長按客人訊息 → 複製'; return; } q('odRaw').value = txt; fill(txt); })
+          .catch(() => { q('odParsed').innerHTML = '沒有讀到剪貼簿（手機沒有允許），請長按上面的框框 → 貼上'; q('odRaw').focus(); });
+      };
+      q('odPaste').onclick = fromClip;
+      if (paste) fromClip();
+    }
     q('odPhoto').onclick = () => pickImage((u) => { photo = u; q('odPrev').src = u; q('odPrev').style.display = ''; q('odPhoto').textContent = '📷 換一張手寫單照片'; });
     q('odOk').onclick = () => {
       const cust = q('odCust').value.trim(), date = q('odDate').value, items = q('odItems').value.trim();
@@ -452,6 +540,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       const rec = { date, time: q('odTime').value.trim() || '12:00', site: q('odSite').value, source: q('odSrc').value, orderType: q('odType').value,
         customer: cust, phone: q('odPhone').value.trim(), address: q('odAddr').value.trim() || (q('odType').value === '外送' ? '' : '現場自取'), taxId: q('odTax').value.trim(),
         qty, amount: parseInt(q('odAmt').value, 10) || 0, itemsSummary: items || (photo ? '詳見手寫單照片' : '未填明細'), specialNote: q('odNote').value.trim(), photoDataUrl: photo || '' };
+      if (raw) rec.rawMsg = raw;
       if (!o) Object.assign(rec, { id: 'ORD-' + String(Date.now()).slice(-6), checked: true, createdBy: nameOf(me), createdAt: new Date().toISOString() });
       else rec.updatedBy = nameOf(me), rec.updatedAt = new Date().toISOString();
       q('odOk').disabled = true;
@@ -1781,7 +1870,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   // ---------- 打卡 ----------
   const GRACE = 5;          // 上班晚 5 分鐘以上（含 5 分）算遲到（老闆 2026-12 確認）
   const OT_AFTER = 10;      // 下班超過 10 分鐘才算超時
-  const GEO_SITES = { madou: '麻豆', liujia: '六甲', motech: '茂迪' };
+  const GEO_SITES = { madou: '麻豆', liujia: '六甲', motech: '茂迪', tsmc: '台積電' };
+  const tsmcPhoto = (ev) => !!ev && ev.loc === '台積電' && !(S.geo.tsmc && S.geo.tsmc.verified); // 台積電還沒設定位置 → 用照片打卡
   let punchBusy = false, punchMsg = '', punchMsgCls = '', pendingPhoto = null;
   const nowHM = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
   function punchEvents(day) { return evsOfShift(myShift(day || today0())); }
@@ -2017,10 +2107,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     } else {
       const ev = next || { kind: mine.length % 2 ? 'out' : 'in', label: mine.length % 2 ? '下班' : '上班', sched: '', loc: '' };
       if (next && open.length > 1) h += `<div class="sub" style="margin-bottom:8px">已自動選最接近現在的時段，不對的話請點上面換</div>`;
-      const photoMode = ev.loc === '台積電';
+      const photoMode = tsmcPhoto(ev);
       h += `<button class="pbtn ${photoMode ? 'photo' : ''}" id="doPunch" ${punchBusy ? 'disabled' : ''}>${punchBusy ? '定位中…' : (photoMode ? '📷 ' : '') + esc(ev.label) + '打卡'}<small>${ev.sched ? '班表 ' + esc(ev.sched) : '臨時打卡'}${ev.loc ? '・' + esc(ev.loc) : ''}</small></button>`;
       h += photoMode ? `<div class="sub" style="margin-top:10px">台積電請拍照或上傳定位地圖截圖，主管確認後生效</div>`
-        : `<div class="sub" style="margin-top:10px">📍 會自動確認你在店門 50 公尺內</div><button class="alt" id="photoPunch">GPS 抓不到？改用照片打卡（需主管確認）</button>`;
+        : `<div class="sub" style="margin-top:10px">📍 會自動確認你在${ev.loc === '台積電' ? '台積電打卡點' : '店門'} 50 公尺內</div><button class="alt" id="photoPunch">GPS 抓不到？改用照片打卡（需主管確認）</button>`;
       if (!photoMode && !geoReady) h += `<div class="pmsg bad">⚠️ 店家位置還沒設定，GPS 打卡暫時不能用。請主管先到店裡設定位置，或先用照片打卡。</div>`;
     }
     if (punchMsg) h += `<div class="pmsg ${punchMsgCls}">${punchMsg}</div>`;
@@ -2343,7 +2433,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.id === 'doPunch') {
       const ev = curEv();
       if (ev && ev.sched && Math.abs(toMin(nowHM()) - toMin(ev.sched)) > 180 && !confirm(`你選的是「${ev.label}」（班表 ${ev.sched}），現在是 ${nowHM()}，差很多喔。\n\n如果是之前忘記打卡，請按「取消」，改按那一格的「申請補打卡」。\n確定現在要打「${ev.label}」嗎？`)) return;
-      return askPin(() => (ev && ev.loc === '台積電') ? pickPhoto() : gpsPunch());
+      return askPin(() => tsmcPhoto(ev) ? pickPhoto() : gpsPunch());
     }
     if (b.id === 'photoPunch') return askPin(pickPhoto);
     if (b.dataset.reptab) { repTab = b.dataset.reptab; repErr = ''; return render(); }
@@ -2356,6 +2446,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     }
     if (b.dataset.ordday) { ordDay = b.dataset.ordday; ordMsg = ''; return render(); }
     if (b.dataset.ordnew) return openOrder('');
+    if (b.dataset.ordpaste) return openOrder('', true);
     if (b.dataset.ordedit) return openOrder(b.dataset.ordedit);
     if (b.dataset.orddel) { const o = S.orders.find((x) => x.docId === b.dataset.orddel); if (!o || !confirm(`確定要刪除 ${o.date} ${o.customer}（${o.qty} 份）這張訂單嗎？`)) return; return window.delOrder(o.docId).then(() => { ordMsg = `🗑️ 已刪除 ${o.customer} 的訂單`; render(); }).catch(() => toast('沒有刪除成功，請再試一次')); }
     if (b.dataset.pslot != null) { punchSel = +b.dataset.pslot; punchMsg = ''; return render(); }
