@@ -4,8 +4,7 @@
 
 | 給誰用 | 網址 |
 |---|---|
-| 👥 **員工版**（看班表、打卡、排休、請假） | https://a0931907011.github.io/tsn-portal/preview.html |
-| 🧑‍💼 **主管版內網** | https://a0931907011.github.io/tsn-portal/ |
+| 👥 **內網**（員工、主管都用這個，依權限顯示不同功能） | https://a0931907011.github.io/tsn-portal/ |
 | 📅 **排班系統** | https://a0931907011.github.io/tsn-app/ |
 
 網址是固定的，修改程式後網址不會變。

@@ -10,8 +10,9 @@
 ## 網址與程式
 | 東西 | 位置 |
 |---|---|
-| 內網（主管版，舊畫面） | https://a0931907011.github.io/tsn-portal/ → `index.html` |
-| 員工版新畫面（大字版班表＋打卡） | https://a0931907011.github.io/tsn-portal/preview.html → `preview.html` |
+| **內網（只有一套，員工、主管都用）** | https://a0931907011.github.io/tsn-portal/ → `index.html` |
+| 舊網址 preview.html | 自動跳到上面的主網址（`preview.html` 只剩轉址，手機桌面捷徑不用重加） |
+| 舊的主管版（已停用，備份） | `legacy.html`，畫面上方有紅色「已停用」。用一個月沒問題就刪掉（約 2027-02） |
 | 排班系統 | https://a0931907011.github.io/tsn-app/ （另一個 repo：a0931907011/tsn-app） |
 | 雲端資料庫 | Firebase 專案 `tsn-portal-37189`（免費 Spark 方案），用匿名登入＋`firestore.rules` |
 
@@ -24,7 +25,7 @@
 | 台積電 14P7 駐廠 | 台南市新市區豐華里南科七路30號 | GPS 50 公尺（2026-12-29 加入，`GEO_SITES.tsmc`）；還沒設定位置前用照片，主管確認（`tsmcPhoto`） |
 | 餐車 | — | 人員不足，暫停 |
 
-店的 GPS 座標要由主管**人在店門口**設定：員工版登入老闆／Cherry →「我的」→「📍 店家打卡位置」選店名 → 按「我現在在店門口，設為這家店的位置」→ PIN（`geoAdminHtml`、`geoSet`，存 `tsn_site_geo/{madou|liujia|motech}`，範圍 50 公尺；定位誤差大於 50 公尺會先問）。同一頁有「🧪 測試：我現在離店多遠？」。舊的主管版「管理座標/生日PIN」也還能用，存同一個地方。
+店的 GPS 座標要由主管**人在店門口**設定：員工版登入老闆／Cherry →「我的」→「📍 店家打卡位置」選店名 → 按「我現在在店門口，設為這家店的位置」→ PIN（`geoAdminHtml`、`geoSet`，存 `tsn_site_geo/{madou|liujia|motech}`，範圍 50 公尺；定位誤差大於 50 公尺會先問）。同一頁有「🧪 測試：我現在離店多遠？」。（舊主管版已停用）
 （狀態：麻豆、六甲、茂迪、台積電都還沒設定；台積電請在員工平常打卡的地方設定）
 
 ## 權限 6 級
@@ -34,7 +35,7 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
 ## 登入（已決定的方向）
 - 帳號：**員工編號**＋ 密碼：**生日 MMDD**。
 - **員工編號（2026-12-22 編定）**：沿用內網原本的 TSN 編號，老闆、Cherry 排最前面；離職的號碼不再給別人用，新人往後接著編（下一號 TSN020）。
-  `preview.html` 的 `EMP_NO`（排班系統 id → 編號），「我的」頁名字下面顯示「員工編號 TSN0xx」。
+  `index.html` 的 `EMP_NO`（排班系統 id → 編號），「我的」頁名字下面顯示「員工編號 TSN0xx」。
   TSN001 地瓜（老闆）、TSN002 Cherry（最高管理員）、003 淑德、004 如如、005 辰辰、006 淽杺、007 芬姐、008 佳錡、009 雅柔、010 憬霖、011 阿香、012 詩婷、013 鴻櫻、014 阿妹、015 世意（已離職，不再使用）、016 慧雯、017 昭容、018 昱心、019 大雄（新進）。
 - **員工版已改成一定要登入**（`viewLogin`、`waitLogin`）：輸入員工編號（TSN011、011、11 都可以，也接受「TSN011-0316」打在同一格）＋生日 4 碼。
   用 Firebase「電子郵件/密碼」登入：帳號 `tsn0xx@tsn-portal-37189.firebaseapp.com`、密碼 `TSN0xx-MMDD`。生日不存在任何資料表裡，只在 Firebase 帳號系統。
@@ -47,7 +48,9 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
     登入時密碼打 4 個數字＝生日（換成 `TSN0xx-MMDD`），其他照打的用（`pwFull`）。老闆切換看別人時不會出現這個按鈕。
     忘記新密碼：主管到 Firebase 後台 Authentication → 使用者 刪掉 `tsn0xx@…`，再到「新增員工帳號」→「🔁 重開帳號」選他、輸入生日（`reAcc`，沿用原本編號；密碼回到生日 4 碼；班表、打卡等資料跟著排班系統 id，不會不見）。
   - 注意：資料庫規則還是「登入就能讀寫」，匿名登入也還開著，所以這只是「確認是誰」，真正的資料保護還是要做方案 C。
-- 新進人員第一次登入先填「基本建檔」，填完才能往下一層。
+- **新人基本建檔（2026-12-30 從舊版搬過來）**：還沒建檔的人登入後「今天」最上面有紅色「📝 請先填寫基本資料」（提醒，不擋畫面）；「我的」最下面也有入口（`viewOnboard`、`obSave`）。
+  填生日、身分證、手機、到職日、地址、緊急聯絡人、銀行代碼帳號、制服尺寸、體檢日期、體檢表照片。個資寫進 `tsn_onboarding/{員工編號}`（只能寫、不能讀，送出後本人也看不到）；狀態寫 `tsn_onboarding_status/{員工編號}`（done、hireDate、uniform、healthDate、hasHealthPhoto）；到職日若 `tsn_emp_profile` 還沒有就補上。
+  老闆、Cherry 在「我的」→「📝 新人建檔狀況」看誰還沒填（`obAdminHtml`）。
 
 ## 帳號規則（負責人 2026-12-22 確認，以此為準）
 1. 員工編號 TSN＋3 位數；老闆 TSN001、Cherry TSN002；離職的號碼保留不再用；新人接下一號。
@@ -124,7 +127,7 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
   一般員工只看到每天份數和提早上班提醒，手機上不留客人資料（但資料庫規則還沒擋，要等方案 C）。
   - **一鍵貼上 LINE／粉專訂單（2026-12-29）**：訂單頁綠色按鈕「📋 貼上 LINE／粉專訂單訊息」讀剪貼簿（讀不到就請人長按框框貼上），`parseOrderMsg` 拆出電話、統編、日期（今天/明天/後天/M/D/週X）、時間（含上午下午、半、前）、外送/自取/內用、稱呼、地址（路街…號、哨口、大樓…）、餐點（品名＋數字＋份/個/盒，或 *N，中文數字也可）、備註（半飯、不要辣…）。原始訊息存 `rawMsg`。
   - 沒有真的串接 LINE／FB（要 Blaze 方案＋Cloud Functions；FB 還要 Meta 審核）。之後要做再評估。
-  合併計畫：第二批公告（已做）、新人建檔；最後舊網址自動轉到員工版。
+  合併計畫已完成（2026-12-30）：訂單、公告、新人建檔都搬進來，主網址換成新版，舊主管版改成 `legacy.html` 備份。
 - **發布公告搬進員工版（2026-12-29，合併第二批）**：老闆、Cherry（`canAnn`，L5 以上）在「我的」→「📢 發布公告・重要訊息」（`viewAnn`、`annSave`），可以新增／修改／刪除，存同一個 `tsn_announcements`（cat、title、body、until、date、by、ts），舊主管版也看得到。
   - **⭐ 重要公告**（`important: true`）：員工「今天」頁最上面紅色卡片（`importantHtml`），按「我知道了」寫 `reads.{員工id}`＝時間（`window.readAnn`，只更新自己那格）。發布頁顯示已讀 X / Y 人、點開看誰還沒讀（算排班系統名單，不含老闆、Cherry）。修改時勾「重新讀一次」才清空 `reads`。
   - 讀最近 30 則；過了 until 日期員工看不到，發布頁會標「已過期」。
@@ -136,7 +139,7 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
   | 麻豆外場（含淑德支援） | 佳錡、鴻櫻、淑德（主要六甲內勤，支援麻豆外場） | 1 |
   | 麻豆內外場機動 | 雅柔、昱心、慧雯 | 2 |
   | 台積電・茂迪 | 淽杺、辰辰、芬姐 | 2 |
-  分組寫在 `preview.html` 的 `LEAVE_GROUPS`（用排班系統員工 id），`tsn_config/leave.groups` 可覆蓋；不在任何組的人依 `role` 分組。
+  分組寫在 `index.html` 的 `LEAVE_GROUPS`（用排班系統員工 id），`tsn_config/leave.groups` 可覆蓋；不在任何組的人依 `role` 分組。
   直接寫進排班系統的 shifts（`leaveType: schedule_off`, `selfReq: true`），主管在 tsn-app 立刻看得到。
   防搶名額用 transaction＋`tsn_leave_slots/{key}__{組名}`。設定在 `tsn_config/leave`（open, close, perDay, maxDays）。
 - 「我的」分頁：年資、特休剩餘（勞基法第 38 條、以到職週年計）、本月超時、本月遲到。
@@ -153,7 +156,7 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
   - 加班可以從「打卡超時」一鍵帶入；補償選加班費或換補休。
   - 審核：請假、加班都是 L4（淑德）→ L5（老闆）兩關。L5 以上可一次核准到底。
   - 請假可附證明照片（`proof`，壓縮後的 JPEG 存在文件裡）；病假沒附會顯示警示，之後可在「我的申請」補上傳。
-    審核主管寫在 `preview.html` 的 `APPROVERS`（淑德 L4、地瓜 L5、Cherry L6）；地瓜和 Cherry 不在排班系統裡，用 `VIRTUAL_EMPS` 加進名單。
+    審核主管寫在 `index.html` 的 `APPROVERS`（淑德 L4、地瓜 L5、Cherry L6）；地瓜和 Cherry 不在排班系統裡，用 `VIRTUAL_EMPS` 加進名單。
   - 整天請假核准後，自動把排班系統那幾天改成對應假別（特休→annual、病假→sick、事假→personal、補休/其他→off），並記下 `leaveReq`。
   - 主管在同一個地方確認台積電／GPS 失敗的「照片打卡」（`tsn_punches.reviewed`）。
 
@@ -201,7 +204,7 @@ L1 一般夥伴、L2 幹部、L3 店長、L4 總部、L5 老闆、L6 最高管�
 7. 依打卡算薪資。
 
 ## 給 Claude 的技術備忘
-- 單一 HTML 檔，不用建置工具。Firebase compat SDK 10.14.1。
+- 內網是單一 HTML 檔 `index.html`（原本叫 preview.html），不用建置工具。舊主管版的程式在 `legacy.html`，不要再改它。Firebase compat SDK 10.14.1。
 - 班表資料：`artifacts/tsn-v150-local-master/public/data/{employees,shifts,events}`；shift 的 `key` 是 `YYYY_M_D`（月日不補 0），每段 `shift{1..3}Start/End/Loc/Station/Note`。
 - tsn-app 的 index.html 是 CRLF 換行，修改時要保留。
 - 改完開 branch → push → 開 PR，讓負責人自己按 Merge。
