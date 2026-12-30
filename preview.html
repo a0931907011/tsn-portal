@@ -553,11 +553,66 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const tm = isoOf(addDays(today0(), 1)), n = S.orders.filter((o) => o.date === tm), qty = n.reduce((a, o) => a + (Number(o.qty) || 0), 0);
     return `<button class="card" style="width:100%;text-align:left;border-color:#12372a" data-go="orders"><b style="font-size:19px">📦 訂單總表・登記訂單 ›</b><div class="sub" style="margin-top:4px">明天 ${n.length} 筆、${qty} 份</div></button>`;
   }
+  const annActive = (a) => !a.until || a.until >= isoOf(today0());
   function annHtml(max) {
-    const t = isoOf(today0());
-    const list = S.anns.filter((a) => !a.until || a.until >= t).slice(0, max || 99);
+    const list = S.anns.filter(annActive).sort((x, y) => (!!y.important - !!x.important) || (y.ts || 0) - (x.ts || 0)).slice(0, max || 99);
     if (!list.length) return '';
-    return `<div class="h2">📢 公告・優惠活動</div>` + list.map((a) => `<div class="card ann c-${esc(a.cat || '公告')}"><span class="tag">${esc(a.cat || '公告')}</span><span class="tt">${esc(a.title)}</span><p>${esc(a.body)}</p><div class="dt">${esc(a.date || '')}${a.until ? '・到 ' + esc(a.until) : ''}${a.by ? '・' + esc(a.by) : ''}</div></div>`).join('');
+    return `<div class="h2">📢 公告・優惠活動</div>` + list.map((a) => `<div class="card ann c-${esc(a.cat || '公告')}"${a.important ? ' style="border:2px solid #d63a2f"' : ''}><span class="tag">${a.important ? '⭐ 重要' : esc(a.cat || '公告')}</span><span class="tt">${esc(a.title)}</span><p style="white-space:pre-wrap">${esc(a.body)}</p><div class="dt">${esc(a.date || '')}${a.until ? '・到 ' + esc(a.until) : ''}${a.by ? '・' + esc(a.by) : ''}${a.important && a.reads && a.reads[me] ? '・✅ 你已讀' : ''}</div></div>`).join('');
+  }
+  // ===== 📢 發布公告（從舊主管版搬過來，存同一個 tsn_announcements）=====
+  // 老闆、Cherry 可以發布／修改／刪除。⭐ 重要公告：固定在「今天」最上面，員工要按「我知道了」，主管看得到誰已讀
+  const canAnn = () => ((window.TSN_DEMO_DATA ? APPROVERS[me] : APPROVERS[S.authId]) || 0) >= 5;
+  let annEdit = null, annMsg = '', annOpen = '';
+  const annFmt = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const annStaff = () => Object.keys(S.emps).filter((id) => !S.emps[id].virtual);
+  function importantHtml() {
+    if ((S.emps[me] || {}).virtual) return '';
+    return S.anns.filter((a) => a.important && annActive(a) && !(a.reads && a.reads[me])).map((a) => `<div class="card" style="border:3px solid #d63a2f;background:#fdecea;margin-top:12px"><div style="font-size:15px;font-weight:800;color:#b03030">⭐ 重要公告・請看完按「我知道了」</div>
+      <div style="font-size:21px;font-weight:800;margin-top:6px">${esc(a.title)}</div><div style="font-size:18px;margin-top:6px;white-space:pre-wrap">${esc(a.body)}</div>
+      <div class="sub" style="margin-top:6px">${esc(a.date || '')}${a.by ? '・' + esc(a.by) : ''}</div><button class="mbtn" data-annread="${esc(a.id)}" style="background:#d63a2f">✅ 我知道了</button></div>`).join('');
+  }
+  function annCardHtml() {
+    if (!canAnn()) return '';
+    const imp = S.anns.filter((a) => a.important && annActive(a)), n = annStaff().length;
+    const unread = imp.reduce((t, a) => t + annStaff().filter((id) => !(a.reads && a.reads[id])).length, 0);
+    return `<button class="card" style="width:100%;text-align:left;border-color:#7a3fb0" data-go="ann"><b style="font-size:19px">📢 發布公告・重要訊息 ›</b><div class="sub" style="margin-top:4px">${imp.length ? `重要公告 ${imp.length} 則，還有 ${unread} 人次沒讀` : '公告、優惠活動、提醒'}</div></button>`;
+  }
+  function viewAnn() {
+    if (!canAnn()) return `<div class="card">只有老闆、Cherry 可以發布公告</div>`;
+    const e = annEdit, v = (k) => esc(e && e[k] != null ? e[k] : '');
+    let h = `<div class="big-date">📢 發布公告</div>`;
+    if (!e) h += `<button class="mbtn" data-annnew="1">＋ 寫一則新公告</button>`;
+    else h += `<div class="card"><b style="font-size:19px">${e.id ? '修改公告' : '新公告'}</b>
+      <div class="fld"><label>類別</label><select id="anCat" style="font-size:19px;width:100%">${['公告', '優惠活動', '提醒'].map((c) => `<option ${c === (e.cat || '公告') ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+      <div class="fld"><label>標題（必填）</label><input id="anTitle" value="${v('title')}" style="font-size:19px;width:100%"></div>
+      <div class="fld"><label>內容（必填）</label><textarea id="anBody" rows="5" style="font-size:18px;width:100%">${v('body')}</textarea></div>
+      <div class="fld"><label>顯示到哪一天（可以不填＝一直顯示）</label><input type="date" id="anUntil" value="${v('until')}" style="font-size:19px;width:100%"></div>
+      <label style="display:flex;gap:10px;align-items:center;font-size:19px;font-weight:800;margin-top:14px;color:#b03030"><input type="checkbox" id="anImp" style="width:26px;height:26px" ${e.important ? 'checked' : ''}> ⭐ 重要公告（員工要按「我知道了」）</label>
+      ${e.id && e.important ? `<label style="display:flex;gap:10px;align-items:center;font-size:17px;margin-top:8px"><input type="checkbox" id="anReset" style="width:22px;height:22px"> 內容改很多，請大家重新讀一次（已讀清空）</label>` : ''}
+      <div id="anErr" class="pmsg bad"></div><button class="mbtn" data-annsave="1">${e.id ? '儲存修改' : '立即發布'}</button><button class="mbtn gray" data-anncancel="1">取消</button></div>`;
+    if (annMsg) h += `<div class="pmsg ok">${esc(annMsg)}</div>`;
+    const list = S.anns.slice().sort((x, y) => (y.ts || 0) - (x.ts || 0));
+    h += `<div class="h2">已發布（${list.length}）</div>`;
+    if (!list.length) h += `<div class="card sub">還沒有公告</div>`;
+    list.forEach((a) => {
+      const staff = annStaff(), read = staff.filter((id) => a.reads && a.reads[id]), unread = staff.filter((id) => !(a.reads && a.reads[id]));
+      h += `<div class="card"${a.important ? ' style="border:2px solid #d63a2f"' : ''}><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:19px">${a.important ? '⭐ ' : ''}${esc(a.title)}</b><span class="sub" style="white-space:nowrap">${esc(a.cat || '公告')}</span></div>
+        <div style="font-size:17px;margin-top:4px;white-space:pre-wrap">${esc(a.body)}</div>
+        <div class="sub" style="margin-top:4px">${esc(a.date || '')}${a.until ? '・顯示到 ' + esc(a.until) : ''}${a.by ? '・' + esc(a.by) : ''}${annActive(a) ? '' : '・<b>已過期，員工看不到</b>'}</div>
+        ${a.important ? `<button class="alt" data-annreads="${esc(a.id)}" style="margin-top:6px;width:100%;text-align:left">👀 已讀 <b>${read.length}</b> / ${staff.length} 人${unread.length ? `・<span style="color:#b03030">還沒讀 ${unread.length} 人</span>` : '・全部讀了 🎉'} ${annOpen === a.id ? '▲' : '▼'}</button>
+          ${annOpen === a.id ? `<div style="font-size:17px;margin-top:6px;line-height:1.6">${unread.length ? `<b style="color:#b03030">還沒讀：</b>${unread.map((id) => esc(nameOf(id))).join('、')}<br>` : ''}${read.length ? `<b style="color:#1d7a4a">已讀：</b>${read.map((id) => `${esc(nameOf(id))}<small class="sub">（${esc(annFmt(a.reads[id]))}）</small>`).join('、')}` : ''}</div>` : ''}` : ''}
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="alt" style="flex:1" data-annedit="${esc(a.id)}">✏️ 修改</button><button class="alt" style="flex:1;color:#b03030" data-anndel="${esc(a.id)}">🗑️ 刪除</button></div></div>`;
+    });
+    return h;
+  }
+  function annSave() {
+    const e = annEdit, title = $('anTitle').value.trim(), body = $('anBody').value.trim();
+    if (!title || !body) { $('anErr').textContent = '標題和內容都要填'; return; }
+    const rec = { cat: $('anCat').value, title, body, until: $('anUntil').value || '', important: $('anImp').checked };
+    if (!e.id) Object.assign(rec, { date: isoOf(today0()), by: nameOf(me), ts: Date.now(), reads: {} });
+    else { rec.editedAt = new Date().toISOString(); rec.editedBy = nameOf(me); if ($('anReset') && $('anReset').checked) rec.reads = {}; }
+    if (rec.important && !confirm(`這是「⭐ 重要公告」，所有員工打開內網都會先看到，要按「我知道了」才會收起來。\n\n確定${e.id ? '儲存' : '發布'}嗎？`)) return;
+    window.saveAnn(rec, e.id || '').then(() => { annEdit = null; annMsg = `✅ 已${e.id ? '修改' : '發布'}：${title}`; render(); }).catch(() => { $('anErr').textContent = '沒有存成功，請再試一次'; });
   }
 
   function viewToday() {
@@ -567,6 +622,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (s && s.leaveType && s.leaveType !== 'work') lead = '今天休息，好好放鬆 🌴';
     return `<div class="big-date">${t.getMonth() + 1}月${t.getDate()}日（${W[t.getDay()]}）</div>
       <div class="sub" style="margin:0 4px">${esc(nameOf(me))}，${lead}</div>
+      ${importantHtml()}
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
       ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + fsCardHtml() + questCardHtml() : fsCardHtml()}
@@ -868,7 +924,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
     const list = pendingForMe(), ph = S.photoPunches.filter((p) => !p.reviewed);
-    let pre = (canReport() ? `<button class="card" style="width:100%;text-align:left;border-color:#12372a" data-go="report"><b style="font-size:19px">📊 打卡報表・每週紅綠燈 ›</b><div class="sub" style="margin-top:4px">遲到紅綠燈、給會計的月報表（可下載 Excel）</div></button>` : '') + ordersCardHtml() + sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
+    let pre = annCardHtml() + (canReport() ? `<button class="card" style="width:100%;text-align:left;border-color:#12372a" data-go="report"><b style="font-size:19px">📊 打卡報表・每週紅綠燈 ›</b><div class="sub" style="margin-top:4px">遲到紅綠燈、給會計的月報表（可下載 Excel）</div></button>` : '') + ordersCardHtml() + sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
@@ -2306,8 +2362,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = canSwitch() ? nameOf(me) + ' ▾' : nameOf(me) + '・登出';
     $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
-    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro' || tab === 'report') && b.dataset.tab === 'mine') || ((tab === 'fs' || tab === 'thanks' || tab === 'orders') && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
-    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'thanks' ? viewThanks() : tab === 'orders' ? viewOrders() : tab === 'report' ? viewReport() : tab === 'fs' ? viewFs() : viewPunch();
+    document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro' || tab === 'report' || tab === 'ann') && b.dataset.tab === 'mine') || ((tab === 'fs' || tab === 'thanks' || tab === 'orders') && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
+    main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'thanks' ? viewThanks() : tab === 'orders' ? viewOrders() : tab === 'report' ? viewReport() : tab === 'ann' ? viewAnn() : tab === 'fs' ? viewFs() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     const ax = document.querySelector('.axis'); if (ax) ax.style.top = document.querySelector('.top').offsetHeight + 'px';
     if (tab === 'close' && closeTab === 'form') updateCloseCalc();
@@ -2427,7 +2483,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.logout) { if (confirm('確定要登出嗎？')) logout(); return; }
     if (b.id === 'meBtn') { if (!canSwitch()) { if (confirm('確定要登出嗎？')) logout(); return; } me = ''; localStorage.removeItem('tsn_preview_me'); return render(); }
     if (b.dataset.tab) { tab = b.dataset.tab; punchMsg = ''; lvMsg = ''; if (tab === 'shop') shopDay = today0(); window.scrollTo(0, 0); return render(); }
-    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'fs') { fsStep = 'read'; fsAns = {}; fsMsg = ''; fsEdit = null; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'report') { repTab = 'week'; repWeek = ''; repMonth = ''; repCache = {}; repErr = ''; } if (b.dataset.go === 'orders') { ordDay = ''; ordMsg = ''; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
+    if (b.dataset.go) { if (b.dataset.go === 'close') { closeTab = 'form'; closeDate = ''; closeMsg = ''; } if (b.dataset.go === 'sales') { salesMonth = null; salesDay = ''; salesMsg = ''; } if (b.dataset.go === 'fs') { fsStep = 'read'; fsAns = {}; fsMsg = ''; fsEdit = null; } if (b.dataset.go === 'quest') { questOpen = ''; questMsg = ''; sugOpen = false; } if (b.dataset.go === 'ann') { annEdit = null; annMsg = ''; annOpen = ''; } if (b.dataset.go === 'report') { repTab = 'week'; repWeek = ''; repMonth = ''; repCache = {}; repErr = ''; } if (b.dataset.go === 'orders') { ordDay = ''; ordMsg = ''; } if (b.dataset.go === 'plan') { planEdit = null; planOpen = ''; planYear = today0().getFullYear(); } tab = b.dataset.go; shopDay = today0(); window.scrollTo(0, 0); return render(); }
     if (b.dataset.day != null) { shopDay = addDays(today0(), +b.dataset.day); return render(); }
     if (b.dataset.loc) { shopLoc = b.dataset.loc; return render(); }
     if (b.id === 'doPunch') {
@@ -2436,6 +2492,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       return askPin(() => tsmcPhoto(ev) ? pickPhoto() : gpsPunch());
     }
     if (b.id === 'photoPunch') return askPin(pickPhoto);
+    if (b.dataset.annnew) { annEdit = {}; annMsg = ''; window.scrollTo(0, 0); return render(); }
+    if (b.dataset.annedit) { annEdit = Object.assign({}, S.anns.find((a) => a.id === b.dataset.annedit)); annMsg = ''; window.scrollTo(0, 0); return render(); }
+    if (b.dataset.anncancel) { annEdit = null; return render(); }
+    if (b.dataset.annsave) return annSave();
+    if (b.dataset.annreads) { annOpen = annOpen === b.dataset.annreads ? '' : b.dataset.annreads; return render(); }
+    if (b.dataset.anndel) { const a = S.anns.find((x) => x.id === b.dataset.anndel); if (!a || !confirm(`確定要刪除「${a.title}」嗎？刪掉員工就看不到了。`)) return; return window.delAnn(a.id).then(() => { annMsg = `🗑️ 已刪除：${a.title}`; render(); }).catch(() => toast('沒有刪除成功，請再試一次')); }
+    if (b.dataset.annread) { const id = b.dataset.annread; b.disabled = true; return window.readAnn(id).then(() => { toast('✅ 已讀，謝謝'); render(); }).catch(() => { b.disabled = false; toast('沒有送出，請再試一次'); }); }
     if (b.dataset.reptab) { repTab = b.dataset.reptab; repErr = ''; return render(); }
     if (b.dataset.repretry) { repCache = {}; repErr = ''; return render(); }
     if (b.dataset.repdl) return repDownload(b.dataset.repdl);
@@ -2463,6 +2526,10 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     D.employees.forEach((e) => { S.emps[e.id] = e; }); addVirtual(); dropResigned();
     setShifts('', D.shifts); (D.events || []).forEach((v) => { S.events[v.key] = v.text; }); S.anns = D.anns || []; S.orders = D.orders || []; S.geo = D.geo || {}; S.portalEmps = D.portalEmps || []; S.punches = D.punches || [];
     window.savePunch = (r) => { S.punches.push(r); return Promise.resolve(); };
+    S.anns.forEach((a, i) => { if (!a.id) a.id = 'a' + i; });
+    window.saveAnn = (r, id) => { if (id) Object.assign(S.anns.find((a) => a.id === id), r); else S.anns.unshift(Object.assign({ id: 'a' + Date.now() }, r)); return Promise.resolve(); };
+    window.delAnn = (id) => { S.anns = S.anns.filter((a) => a.id !== id); return Promise.resolve(); };
+    window.readAnn = (id) => { const a = S.anns.find((x) => x.id === id); a.reads = Object.assign({}, a.reads, { [me]: new Date().toISOString() }); return Promise.resolve(); };
     window.loadRange = (a, b) => Promise.resolve({ punches: S.punches.filter((p) => p.date >= a && p.date <= b), shifts: S.shifts });
     S.orders.forEach((o, i) => { if (!o.docId) o.docId = 'o' + i; });
     window.saveOrder = (r, id) => { if (id) Object.assign(S.orders.find((o) => o.docId === id), r); else S.orders.push(Object.assign({ docId: 'o' + Date.now() }, r)); return Promise.resolve(); };
@@ -2672,9 +2739,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         });
       };
       window.savePunch = (r) => db.collection('tsn_punches').add(Object.assign({}, r, { serverTs: firebase.firestore.FieldValue.serverTimestamp() }));
-      db.collection('tsn_announcements').orderBy('ts', 'desc').limit(20).onSnapshot((snap) => {
-        S.anns = snap.docs.map((d) => d.data()); render();
+      db.collection('tsn_announcements').orderBy('ts', 'desc').limit(30).onSnapshot((snap) => {
+        S.anns = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id })); render();
       }, () => {});
+      // 修改時用 update，已讀清單（reads）只有勾「重新讀一次」才會清空；員工按「我知道了」只寫自己那一格
+      window.saveAnn = (r, id) => id ? db.collection('tsn_announcements').doc(id).update(r) : db.collection('tsn_announcements').add(r);
+      window.delAnn = (id) => db.collection('tsn_announcements').doc(id).delete();
+      window.readAnn = (id) => db.collection('tsn_announcements').doc(id).update({ ['reads.' + me]: new Date().toISOString() });
       const t0 = today0();
       // 主管看得到整張訂單（客人、電話、地址）；一般員工只留日期、份數、店
       db.collection('tsn_orders').where('date', '>=', isoOf(addDays(t0, -7))).where('date', '<=', isoOf(addDays(t0, 60))).onSnapshot((snap) => {
