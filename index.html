@@ -374,10 +374,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   // 淑德、老闆、Cherry（APPROVERS ≥4）可以登記／修改／刪除，看得到客人資料；一般員工只看到份數
   const canOrders = () => ((window.TSN_DEMO_DATA ? APPROVERS[me] : APPROVERS[S.authId]) || 0) >= 4;
   let ordDay = '', ordMsg = '';
+  // 同一道菜不同寫法統一：「雙拼A打拋豬/椒麻雞」＝「雙拼A」（負責人 2026-12-30 確認）；「抛」＝「拋」
+  const dishName = (x) => { const t = String(x || '').trim().replace(/抛/g, '拋'); const m = t.match(/^雙拼\s*([A-Za-zＡ-Ｚａ-ｚ])/); return m ? '雙拼' + String.fromCharCode(m[1].charCodeAt(0) > 255 ? m[1].charCodeAt(0) - 65248 : m[1].charCodeAt(0)).toUpperCase() : t; };
   function parseItems(text) {
     return String(text || '').split(/[、；;，,\n]+/).map((x) => x.trim()).filter(Boolean).map((x) => {
       const m = x.match(/^(.+?)[*×xX＊]\s*(\d+)/) || x.match(/^(.+?)\s+(\d+)\s*[份個碗盤]?$/);
-      return m ? { name: m[1].trim(), qty: parseInt(m[2], 10) || 1 } : { name: x, qty: 1 };
+      return m ? { name: dishName(m[1]), qty: parseInt(m[2], 10) || 1 } : { name: dishName(x), qty: 1 };
     });
   }
   const ORD_SRC = ['電話', '官方LINE', '粉專', '肚肚'], ORD_TYPE = ['外送', '自取', '內用訂位'];
@@ -386,7 +388,15 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const cnNum = (x) => { if (/^\d+$/.test(x)) return +x; if (x.length === 1) return CN_NUM[x] || 0; if (x[0] === '十') return 10 + (CN_NUM[x[1]] || 0); if (x[1] === '十') return (CN_NUM[x[0]] || 0) * 10 + (CN_NUM[x[2]] || 0); return 0; };
   function parseOrderMsg(text, base) {
     const t0 = base || today0(), r = { found: [] };
-    let s = String(text || '').replace(/\r/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/：/g, ':');
+    let s = String(text || '').replace(/\r/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/：/g, ':').replace(/＄/g, '$').replace(/抛/g, '拋');
+    s = s.split('\n').filter((l) => !/截止/.test(l)).join('\n'); // 「點餐截止時間」不是送達時間
+    // 團體訂單：一行一個人「人名：餐點（辣度） 價格」（公司、工廠統一訂餐常見）
+    const GKEY = /^(姓名|稱呼|訂購人|名字|聯絡人|單位|公司|地址|送到|送至|外送地址|地點|備註|註|電話|手機|時間|日期|統編|取餐時間|送達時間|外送時間|付款|金額|總計|合計)$/;
+    const gL = [];
+    s.split('\n').map((x) => x.trim()).filter(Boolean).forEach((x) => { if (gL.length && /^\$?\s*\d{2,4}\s*元?\s*(\/.*)?$/.test(x)) gL[gL.length - 1] += ' ' + x; else gL.push(x); }); // 價格被擠到下一行
+    const gLines = [], gOther = [];
+    gL.forEach((x) => { const m = x.match(/^([\u4e00-\u9fa5A-Za-z]{1,8})\s*:\s*(.+)$/); if (m && !GKEY.test(m[1]) && !/^\d/.test(m[2])) gLines.push({ who: m[1], rest: m[2] }); else gOther.push(x); });
+    const group = gLines.length >= 2;
     // 電話
     const ph = s.match(/(?:^|[^\d])(09\d{2}[-\s]?\d{3}[-\s]?\d{3}|0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4})(?!\d)/);
     if (ph) { r.phone = ph[1].replace(/\s/g, ''); s = s.replace(ph[1], ' '); r.found.push('電話'); }
@@ -420,7 +430,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     // 一行一行看：稱呼、地址、備註、餐點
     const items = [], notes = [];
     const toks = [];
-    s.split(/\n|[，,；;。、]/).map((x) => x.trim()).filter(Boolean).forEach((ln) => {
+    (group ? gOther.join('\n') : s).split(/\n|[，,；;。、]/).map((x) => x.trim()).filter(Boolean).forEach((ln) => {
       if (/^(?:地址|送到|送至|外送地址|地點)\s*:?/.test(ln) || /[路街道巷弄段].*號/.test(ln)) return toks.push(ln); // 地址整行保留
       ln.split(/\s+/).forEach((w) => {
         if (toks.length && /^[*×xX＊]?\s*(\d+|[一二兩三四五六七八九十]{1,3})\s*[份個盒碗盤杯]?$/.test(w) && !/\d$|[份個盒碗盤杯]$/.test(toks[toks.length - 1])) toks[toks.length - 1] += ' ' + w; else toks.push(w);
@@ -434,10 +444,34 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if (!r.address && /哨口|大樓|\d+樓|門口|工廠|廠區|園區|學校|醫院|公所/.test(ln) && !/[*×xX＊]\s*\d/.test(ln)) { r.address = ln; return; }
       if ((m = ln.match(/^(?:備註|註)\s*:?\s*(.+)$/))) { notes.push(m[1].trim()); return; }
       const im = ln.match(/^(.*?[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9]*?)\s*[*×xX＊]\s*(\d+)\s*[份個盒碗盤杯]?$/) || ln.match(/^(.*?[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z]*?)\s*(\d+|[一二兩三四五六七八九十]{1,3})\s*[份個盒碗盤杯]$/);
-      if (im) { const name = im[1].replace(/^(我要|要|訂|想訂|幫我訂|另外|還有|再)\s*/, '').trim(), q = cnNum(im[2]); if (name && q) { items.push({ name, qty: q }); return; } }
+      if (im) { const name = im[1].replace(/^(我要|要|訂|想訂|幫我訂|另外|還有|再)\s*/, '').trim(), q = cnNum(im[2]); if (name && q) { items.push({ name: dishName(name), qty: q }); return; } }
       if (/半飯|不要|去冰|少冰|微冰|不辣|小辣|微辣|大辣|加辣|飯少|分開裝|餐具|收據|發票/.test(ln)) { notes.push(ln); return; }
       if (!r.customer && (m = ln.match(/([\u4e00-\u9fa5]{1,3}(?:小姐|先生|太太|老師|主任|經理))/))) r.customer = m[1];
     });
+    if (group) {
+      const NOTE = /半飯|飯少|少飯|加飯|不要|去冰|少冰|微冰|分開|餐具|辣/, SPICE = /(不辣|微辣|小辣|中辣|大辣|大大辣|特辣|超辣)$/;
+      const agg = {}, order = [], byNote = {}, noteOrder = []; let sum = 0, allPriced = true, n = 0;
+      gLines.forEach(({ who, rest }) => {
+        let t = rest, q = 1, price = 0, m; const ns = [];
+        t = t.replace(/[（(]([^）)]*)[）)]/g, (_, x) => { if (x.trim()) ns.push(x.trim()); return ' '; });
+        if ((m = t.match(/[*×xX＊]\s*(\d+)|(\d+|[一二兩三四五六七八九十]{1,2})\s*[份個盒碗杯]/))) { q = cnNum(m[1] || m[2]) || 1; t = t.replace(m[0], ' '); }
+        if ((m = t.match(/\$?\s*(\d{2,4})\s*元?/))) { price = +m[1]; t = t.replace(m[0], ' '); }
+        const dish = [];
+        t.split(/[\/／]/).map((x) => x.trim()).filter(Boolean).forEach((x) => { const sp = x.match(SPICE); if (sp && x.length > sp[1].length) { ns.push(sp[1]); x = x.slice(0, -sp[1].length).trim(); } if (NOTE.test(x) && x.length <= 6) ns.push(x); else dish.push(x); });
+        const d = dishName(dish.join('/').replace(/\s+/g, ''));
+        if (!d) return;
+        if (!agg[d]) { agg[d] = 0; order.push(d); } agg[d] += q; n += q;
+        if (price) sum += price * q; else allPriced = false;
+        ns.forEach((x) => { if (!byNote[x]) { byNote[x] = []; noteOrder.push(x); } byNote[x].push(who); });
+      });
+      if (n) {
+        items.length = 0; order.forEach((d) => items.push({ name: d, qty: agg[d] }));
+        if (allPriced && sum) { r.amount = sum; r.found.push('金額'); }
+        if (noteOrder.length) notes.unshift(noteOrder.map((x) => `${x}：${byNote[x].join('、')}`).join('｜'));
+        r.found.push(`團體訂單 ${gLines.length} 人`);
+        if (!r.customer) r.hint = '這是團體訂單，訊息裡沒有公司名稱，請自己填「顧客／單位名稱」（例如 LINE 上的名稱）';
+      }
+    }
     if (items.length) { r.itemsSummary = items.map((x) => `${x.name}*${x.qty}`).join('、'); r.qty = items.reduce((a, x) => a + x.qty, 0); r.found.push(`${items.length} 樣餐點（${r.qty} 份）`); }
     if (r.customer) r.found.push('稱呼');
     if (r.address) r.found.push('地址');
@@ -515,9 +549,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       raw = String(txt || '').trim(); if (!raw) return;
       const r = parseOrderMsg(raw), set = (id, v) => { if (v != null && v !== '') q(id).value = v; };
       if (q('odSrc').value === '電話') q('odSrc').value = '官方LINE';
-      set('odDate', r.date); set('odTime', r.time); set('odType', r.orderType); set('odCust', r.customer); set('odPhone', r.phone); set('odAddr', r.address); set('odTax', r.taxId); set('odNote', r.specialNote);
+      set('odDate', r.date); set('odTime', r.time); set('odType', r.orderType); set('odCust', r.customer); set('odPhone', r.phone); set('odAddr', r.address); set('odTax', r.taxId); set('odNote', r.specialNote); set('odAmt', r.amount);
       if (r.itemsSummary) { q('odItems').value = r.itemsSummary; qtyTouched = false; autoQty(); }
-      q('odParsed').innerHTML = r.found.length ? `✅ 已帶入：${esc(r.found.join('、'))}<br><b style="color:#b03030">請檢查一下，沒填到的自己補，再按「送出訂單」</b>` : '<b style="color:#b03030">⚠️ 看不出訂單內容，請自己填下面的欄位</b>';
+      q('odParsed').innerHTML = r.found.length ? `✅ 已帶入：${esc(r.found.join('、'))}${r.hint ? `<br><b style="color:#b03030">👉 ${esc(r.hint)}</b>` : ''}<br><b style="color:#b03030">請檢查一下，沒填到的自己補，再按「送出訂單」</b>` : '<b style="color:#b03030">⚠️ 看不出訂單內容，請自己填下面的欄位</b>';
     };
     if (!o) {
       let tmr = null;
