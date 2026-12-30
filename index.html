@@ -374,10 +374,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   // 淑德、老闆、Cherry（APPROVERS ≥4）可以登記／修改／刪除，看得到客人資料；一般員工只看到份數
   const canOrders = () => ((window.TSN_DEMO_DATA ? APPROVERS[me] : APPROVERS[S.authId]) || 0) >= 4;
   let ordDay = '', ordMsg = '';
+  // 同一道菜不同寫法統一：「雙拼A打拋豬/椒麻雞」＝「雙拼A」（負責人 2026-12-30 確認）；「抛」＝「拋」
+  const dishName = (x) => { const t = String(x || '').trim().replace(/抛/g, '拋'); const m = t.match(/^雙拼\s*([A-Za-zＡ-Ｚａ-ｚ])/); return m ? '雙拼' + String.fromCharCode(m[1].charCodeAt(0) > 255 ? m[1].charCodeAt(0) - 65248 : m[1].charCodeAt(0)).toUpperCase() : t; };
   function parseItems(text) {
     return String(text || '').split(/[、；;，,\n]+/).map((x) => x.trim()).filter(Boolean).map((x) => {
       const m = x.match(/^(.+?)[*×xX＊]\s*(\d+)/) || x.match(/^(.+?)\s+(\d+)\s*[份個碗盤]?$/);
-      return m ? { name: m[1].trim(), qty: parseInt(m[2], 10) || 1 } : { name: x, qty: 1 };
+      return m ? { name: dishName(m[1]), qty: parseInt(m[2], 10) || 1 } : { name: dishName(x), qty: 1 };
     });
   }
   const ORD_SRC = ['電話', '官方LINE', '粉專', '肚肚'], ORD_TYPE = ['外送', '自取', '內用訂位'];
@@ -442,7 +444,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       if (!r.address && /哨口|大樓|\d+樓|門口|工廠|廠區|園區|學校|醫院|公所/.test(ln) && !/[*×xX＊]\s*\d/.test(ln)) { r.address = ln; return; }
       if ((m = ln.match(/^(?:備註|註)\s*:?\s*(.+)$/))) { notes.push(m[1].trim()); return; }
       const im = ln.match(/^(.*?[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9]*?)\s*[*×xX＊]\s*(\d+)\s*[份個盒碗盤杯]?$/) || ln.match(/^(.*?[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z]*?)\s*(\d+|[一二兩三四五六七八九十]{1,3})\s*[份個盒碗盤杯]$/);
-      if (im) { const name = im[1].replace(/^(我要|要|訂|想訂|幫我訂|另外|還有|再)\s*/, '').trim(), q = cnNum(im[2]); if (name && q) { items.push({ name, qty: q }); return; } }
+      if (im) { const name = im[1].replace(/^(我要|要|訂|想訂|幫我訂|另外|還有|再)\s*/, '').trim(), q = cnNum(im[2]); if (name && q) { items.push({ name: dishName(name), qty: q }); return; } }
       if (/半飯|不要|去冰|少冰|微冰|不辣|小辣|微辣|大辣|加辣|飯少|分開裝|餐具|收據|發票/.test(ln)) { notes.push(ln); return; }
       if (!r.customer && (m = ln.match(/([\u4e00-\u9fa5]{1,3}(?:小姐|先生|太太|老師|主任|經理))/))) r.customer = m[1];
     });
@@ -456,7 +458,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         if ((m = t.match(/\$?\s*(\d{2,4})\s*元?/))) { price = +m[1]; t = t.replace(m[0], ' '); }
         const dish = [];
         t.split(/[\/／]/).map((x) => x.trim()).filter(Boolean).forEach((x) => { const sp = x.match(SPICE); if (sp && x.length > sp[1].length) { ns.push(sp[1]); x = x.slice(0, -sp[1].length).trim(); } if (NOTE.test(x) && x.length <= 6) ns.push(x); else dish.push(x); });
-        const d = dish.join('/').replace(/\s+/g, '');
+        const d = dishName(dish.join('/').replace(/\s+/g, ''));
         if (!d) return;
         if (!agg[d]) { agg[d] = 0; order.push(d); } agg[d] += q; n += q;
         if (price) sum += price * q; else allPriced = false;
