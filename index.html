@@ -733,6 +733,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${APPROVERS[me] && pendingForMe().length ? `<button class="card" style="width:100%;text-align:left;margin-top:12px;border-color:#d63a2f" data-go="mine"><b style="font-size:19px">📋 有 ${pendingForMe().length} 筆申請等你審核 ›</b></button>` : ''}
       ${APPROVERS[me] && S.sugs.length ? `<button class="card" style="width:100%;text-align:left;border-color:#d4572a" data-go="mine"><b style="font-size:19px">💡 有 ${S.sugs.length} 則員工建議還沒看 ›</b></button>` : ''}
       ${S.emps[me] && !S.emps[me].virtual ? introCardHtml() + fsCardHtml() + questCardHtml() : fsCardHtml()}
+      ${canFin() ? closeCardHtml() : ''}
       ${ordersCardHtml()}
       ${missedCardHtml()}
       ${thanksCardHtml()}
@@ -740,7 +741,6 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${annHtml(5)}
       <div class="h2">明天 ${tm.getMonth() + 1}/${tm.getDate()}（${W[tm.getDay()]}）</div>
       <div class="card">${dayBlock(tm)}${eventHtml(tm)}${ordersHtml(tm)}</div>
-      ${closeCardHtml()}
       ${salesCardHtml()}
       ${planTodayHtml()}
       <button class="card" style="width:100%;text-align:left" data-go="shop"><b style="font-size:18px">👥 看今天全店誰上班 ›</b></button>`;
@@ -1790,7 +1790,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function closeCardHtml() {
     const t = isoOf(today0()), c = S.closes[closeId(t)], y = S.closes[closeId(prevDay(t))];
     const st = (x) => !x ? '<span class="st st-none">還沒結帳</span>' : (closeCalc(x).diff === 0 ? '<span class="st st-ok">OK</span>' : `<span class="st st-rej">差額 ${money(closeCalc(x).diff)}</span>`);
-    return `<button class="card" style="width:100%;text-align:left" data-go="close"><b style="font-size:18px">💵 每日結帳・現金簿 ›</b>
+    return `<button class="card" style="width:100%;text-align:left;border:3px solid #12372a" data-go="close"><b style="font-size:19px">💵 每日結帳・現金簿・支出・報表 ›</b>
       <div class="sub" style="font-size:16px;margin-top:6px">今天 ${st(c)}　昨天 ${st(y)}</div></button>`;
   }
   function viewClose() {
