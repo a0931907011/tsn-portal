@@ -1763,7 +1763,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   // ---------- 每日結帳（取代紙本結帳單）＋ 現金簿 ----------
   const DENOMS = [1000, 500, 100, 50, 10, 5, 1];
   // 只有麻豆外場人員（＋主管）可以填結帳單、記現金簿；其他人只能看
-  const CLOSERS = ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt', 'POD2c9T00lWXiG7zfQg1']; // 佳錡、鴻櫻、淑德
+  const CLOSERS = ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt', 'POD2c9T00lWXiG7zfQg1', 'xg6mAbuqL4CKNs1j4WgB', 'QJ15Djx3X0671no27eQ0', 'cyp5GSYpv1n38166jKxU']; // 佳錡、鴻櫻、淑德、淽杺、雅柔、阿香（負責人 2026-12-31）；老闆、Cherry 是主管本來就可以
   const canClose = () => CLOSERS.includes(me) || !!APPROVERS[me];
   const ro = () => canClose() ? '' : ' disabled';
   // 依紙本結帳單（2026-12-31 版，已拿掉百元餐車）：付款方式 D-2～D-7；transfer 是舊資料欄位，只算不顯示
