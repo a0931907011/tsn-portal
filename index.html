@@ -645,6 +645,14 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       ${obOpen ? `<div style="font-size:17px;margin-top:8px;line-height:1.7">${ids.map((id) => { const t = obSt(id); return `${t && t.done ? '✅' : obNo(id) ? '⬜' : '⚪'} ${esc(nameOf(id))} <small class="sub">${esc(obNo(id) || '還沒開帳號')}${t && t.done && t.updatedAt ? '・' + esc(String(t.updatedAt).slice(0, 10)) : ''}${t && t.done && !t.hasHealthPhoto ? '・缺體檢表照片' : ''}</small>`; }).join('<br>')}
         <div class="sub" style="margin-top:6px">內容要到 Firebase 後台 → Firestore → tsn_onboarding 看（為了保護個資，內網上看不到）。還沒填的人登入後「今天」最上面會有紅色提醒。</div></div>` : ''}</div>`;
   }
+  // 防呆：排班系統有班、可是員工名單裡沒有這個人（被誤刪）→ 內網看不到他、他也不能登入
+  function orphanHtml() {
+    if (!canAnn() || !S.ready.shifts) return '';
+    const t = keyOf(today0()), num = (k) => { const m = String(k).split('_').map(Number); return m[0] * 10000 + m[1] * 100 + m[2]; }, cnt = {};
+    Object.keys(S.shifts).forEach((k) => { if (num(k) < num(t)) return; S.shifts[k].forEach((x) => { if (x.empId && !S.emps[x.empId] && !RESIGNED.includes(x.empId) && (!x.leaveType || x.leaveType === 'work')) cnt[x.empId] = (cnt[x.empId] || 0) + 1; }); });
+    const ids = Object.keys(cnt); if (!ids.length) return '';
+    return `<div class="card" style="border:3px solid #d63a2f;background:#fdecea"><b style="font-size:19px;color:#b03030">⚠️ 排班系統的員工名單少了人</b><div style="font-size:17px;margin-top:6px;line-height:1.6">${ids.map((id) => `${esc(EMP_NO[id] || '沒有員工編號')}：還有 ${cnt[id]} 天的班`).join('<br>')}</div><div class="sub" style="margin-top:6px">他們的班表還在，可是名單裡被刪掉了，所以內網看不到、也不能登入打卡。請找 Claude 補回名單（不要在排班系統重新新增，會變成另一個人）。</div></div>`;
+  }
   const annActive = (a) => !a.until || a.until >= isoOf(today0());
   function annHtml(max) {
     const list = S.anns.filter(annActive).sort((x, y) => (!!y.important - !!x.important) || (y.ts || 0) - (x.ts || 0)).slice(0, max || 99);
@@ -1018,7 +1026,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const pendingForMe = () => S.pend.filter((r) => r.status === 'pending' && r.empId !== me && myLevel() >= nextLevel(r));
   function approvalsHtml() {
     const list = pendingForMe(), ph = S.photoPunches.filter((p) => !p.reviewed);
-    let pre = annCardHtml() + obAdminHtml() + (canReport() ? `<button class="card" style="width:100%;text-align:left;border-color:#12372a" data-go="report"><b style="font-size:19px">📊 打卡報表・每週紅綠燈 ›</b><div class="sub" style="margin-top:4px">遲到紅綠燈、給會計的月報表（可下載 Excel）</div></button>` : '') + ordersCardHtml() + sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
+    let pre = orphanHtml() + annCardHtml() + obAdminHtml() + (canReport() ? `<button class="card" style="width:100%;text-align:left;border-color:#12372a" data-go="report"><b style="font-size:19px">📊 打卡報表・每週紅綠燈 ›</b><div class="sub" style="margin-top:4px">遲到紅綠燈、給會計的月報表（可下載 Excel）</div></button>` : '') + ordersCardHtml() + sugInboxHtml() + geoAdminHtml() + ptCapAllHtml() + addAccHtml() + `<button class="card" style="width:100%;text-align:left" data-go="quest"><b style="font-size:18px">🎮 員工闖關進度・設定關卡 ›</b></button>`;
     let h = `<div class="h2">📋 待我審核 ${list.length + ph.length ? `<span class="badge">${list.length + ph.length}</span>` : ''}</div><div class="card">`;
     if (!list.length && !ph.length) h += '<div class="sub">目前沒有要審核的申請 👍</div>';
     list.forEach((r) => {
