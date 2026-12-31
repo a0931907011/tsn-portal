@@ -260,6 +260,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 .nums label{font-size:15px;font-weight:800;color:var(--mu)}
 .nums label input{margin-top:4px}
 .nums .full{grid-column:1/-1}
+.cbook{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.cbook th{font-size:13px;color:var(--mu);font-weight:800;border-bottom:2px solid var(--bd);padding:4px 3px;text-align:right}
+.cbook th:nth-child(2),.cbook td:nth-child(2){text-align:left}
+.cbook td{border-bottom:1px solid #ece7de;padding:7px 3px;text-align:right;vertical-align:top;font-weight:700}
+.cbook td:first-child,.cbook th:first-child{text-align:left;white-space:nowrap}
+.cbook td small{display:block;font-size:12px;color:var(--mu);font-weight:600}
+.cbook td.in{color:#1f7a4d}.cbook td.out{color:#b03030}
 .calc{border-radius:16px;padding:14px;background:#eef4f1;border:2px solid #9fc3b3}
 .calc.bad{background:#fdecea;border-color:#e8b4ae}
 .calc .r{display:flex;justify-content:space-between;font-size:17px;font-weight:700;padding:3px 0;font-variant-numeric:tabular-nums}
@@ -1765,7 +1772,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const TICKETS = ['社會局', '捐血', '椒麻雞兌換券', '50 元折價券', '百元折價券', '集點卡換便當'];
   const CLOSE_TEXT = ['coupons', 'note', 'platNote'];
   const OUTS = [['goods', '營收入貨款'], ['boss', '營收入老闆'], ['tax', '稅金'], ['bank', '存銀行'], ['bossCollect', '老闆代收（外送款）']];
-  const CASH_ITEMS = { in: ['入貨款', '茂迪入帳', '老闆撥補', '其他收入'], out: ['入銀行', '老闆取走', '其他支出'] };
+  const CASH_ITEMS = { in: ['入貨款', '台積入帳', '茂迪入帳', '老闆撥補', '其他收入'], out: ['貨款', '稅款', '入銀行', '老闆取走', '其他支出'] };
   let closeTab = 'form', closeDate = '', closeMsg = '', cashKind = 'out', cashItem = '', cashMsg = '', expMonth = null, expForm = null, expMsg = '', expOpen = '', expPhoto = null;
   const nOf = (v) => Math.round(+String(v || '').replace(/[^\d.-]/g, '') || 0);
   const closeId = (d) => `madou_${d}`;
@@ -1957,27 +1964,31 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <div class="sub" style="margin-top:4px">${S.cashCfg && S.cashCfg.openingDate ? `從 ${fmtD(S.cashCfg.openingDate)} 起算，期初 $${money(S.cashCfg.opening)}` : '還沒設定期初餘額'}${APPROVERS[me] ? '　<button class="alt" id="cashOpen" style="margin:0;font-size:15px">設定期初</button>' : ''}</div></div>`;
     if (canClose()) h += `<div class="card"><div class="sec">記一筆</div>
       <div class="seg2" style="margin:0 0 6px"><button data-ck="in" class="${cashKind === 'in' ? 'on' : ''}">➕ 收入</button><button data-ck="out" class="${cashKind === 'out' ? 'on' : ''}">➖ 支出</button></div>
-      ${cashKind === 'out' ? '<div class="sub">💡 買東西（進貨、加油、雜支…）請到「🛒 支出」登記，用店內現金付的會自動扣這裡</div>' : ''}
+      ${cashKind === 'out' ? '<button class="mbtn gray" data-cashbuy="1" style="margin:2px 0 8px">🛒 買東西（湯圓、魚、病媒防治…）按這裡記，可以拍單據</button><div class="sub" style="margin-bottom:6px">用店內現金買的，記完會自動從這裡扣掉。下面是其他支出：</div>' : ''}
       <div class="chips">${CASH_ITEMS[cashKind].map((x) => `<button data-ci="${x}" class="${cashItem === x ? 'on' : ''}">${x}</button>`).join('')}</div>
       <div class="nums" style="margin-top:10px"><label>日期<input type="date" id="cashDate" value="${isoOf(today0())}" style="text-align:left;font-size:17px"></label><label>金額<input inputmode="numeric" id="cashAmt" placeholder="0"></label>
-      <label class="full">摘要（可以自己打）<input id="cashItemIn" value="${esc(cashItem)}" style="text-align:left" placeholder="例如：大白加油"></label></div>
+      <label class="full">摘要（可以自己打）<input id="cashItemIn" value="${esc(cashItem)}" style="text-align:left" placeholder="例如：大白加油"></label>
+      <label class="full">備註（可不填）<input id="cashNote" style="text-align:left" placeholder="例如：12/28 759、591、250"></label></div>
       ${cashMsg ? `<div class="pmsg ${cashMsg.startsWith('✅') ? 'good' : 'bad'}">${cashMsg}</div>` : ''}
       <button class="mbtn" id="cashAdd">記下來</button></div>`;
     else h += `<div class="card sub">👀 現金簿只有外場人員和主管可以記帳，你可以看。</div>`;
-    h += `<div class="h2">最近紀錄</div><div class="card">`;
+    h += `<div class="h2">最近紀錄</div><div class="card" style="padding:8px 6px;overflow-x:auto">`;
     if (!rows.length) h += '<div class="sub">還沒有紀錄</div>';
-    rows.slice(-40).reverse().forEach((e) => {
-      const d = parseIso(e.date);
-      h += `<div class="led"><div class="d">${d.getMonth() + 1}/${d.getDate()}<br>${W[d.getDay()]}</div><div class="t">${esc(e.item)}<small>${esc(e.byName || '')}${e.src === 'close' ? '・結帳自動' : e.src === 'exp' ? '・支出自動' : ''}${((e.by === me && canClose()) || APPROVERS[me]) && e.src === 'manual' ? `　<span data-cdel="${esc(e.id)}" style="color:#b03030;text-decoration:underline">刪除</span>` : ''}</small></div>
-        <div class="a ${e.kind}">${e.kind === 'in' ? '+' : '−'}${money(e.amount)}<small>餘 ${money(e.bal)}</small></div></div>`;
+    else h += `<table class="cbook"><tr><th>日期</th><th>摘要</th><th>收入</th><th>支出</th><th>餘額</th><th>簽名</th></tr>`;
+    rows.slice(-60).reverse().forEach((e) => {
+      const d = parseIso(e.date), sd = e.ts ? new Date(e.ts) : null;
+      const canDel = ((e.by === me && canClose()) || APPROVERS[me]) && e.src === 'manual';
+      h += `<tr><td>${d.getMonth() + 1}/${d.getDate()}</td><td>${esc(String(e.item).replace(/（支出）$/, ""))}${e.note ? `<small>${esc(e.note)}</small>` : ''}${e.src === 'close' ? '<small>結帳自動</small>' : e.src === 'exp' ? '<small>支出自動</small>' : ''}${canDel ? `<small><span data-cdel="${esc(e.id)}" style="color:#b03030;text-decoration:underline">刪除</span></small>` : ''}</td>
+        <td class="in">${e.kind === 'in' ? money(e.amount) : ''}</td><td class="out">${e.kind === 'out' ? money(e.amount) : ''}</td><td><b>${money(e.bal)}</b></td><td>${esc(e.byName || '')}${sd ? `<small>${sd.getMonth() + 1}/${sd.getDate()}</small>` : ''}</td></tr>`;
     });
+    if (rows.length) h += '</table>';
     return h + '</div>';
   }
   function addCash() {
-    const amt = nOf($('cashAmt').value), item = $('cashItemIn').value.trim(), date = $('cashDate').value;
+    const amt = nOf($('cashAmt').value), item = $('cashItemIn').value.trim(), date = $('cashDate').value, note = ($('cashNote') ? $('cashNote').value.trim() : '');
     if (!item) { cashMsg = '請選或填摘要'; return render(); }
     if (!amt || amt < 0) { cashMsg = '請填金額'; return render(); }
-    askPin(() => window.saveCash({ date, kind: cashKind, item, amount: amt, by: me, byName: nameOf(me), ts: Date.now(), src: 'manual' })
+    askPin(() => window.saveCash({ date, kind: cashKind, item, note, amount: amt, by: me, byName: nameOf(me), ts: Date.now(), src: 'manual' })
       .then(() => { cashMsg = `✅ 已記下：${item} ${cashKind === 'in' ? '+' : '−'}${money(amt)}`; cashItem = ''; render(); })
       .catch(() => { cashMsg = '❌ 沒有存進去，請再試一次'; render(); }));
   }
@@ -2524,6 +2535,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.ck) { cashKind = b.dataset.ck; cashItem = ''; return render(); }
     if (b.dataset.ci) { cashItem = b.dataset.ci; $('cashItemIn').value = cashItem; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); return; }
     if (b.id === 'cashAdd') return canClose() && addCash();
+    if (b.dataset.cashbuy) { closeTab = 'exp'; expForm = { date: isoOf(today0()), pay: 'register', doc: '發票' }; expPhoto = null; expMsg = ''; window.scrollTo(0, 0); return render(); }
     if (b.id === 'cashOpen') {
       const amt = prompt('期初現金餘額（例如紙本最後一行的餘額）：', (S.cashCfg && S.cashCfg.opening) || ''); if (amt === null) return;
       const date = prompt('從哪一天開始算？（格式 2026-12-14）', isoOf(today0())); if (!date || !parseIso(date)) return;
