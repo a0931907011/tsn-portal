@@ -1759,8 +1759,12 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   const CLOSERS = ['LFmfLVtK1Ck6gnPSirRj', 'qfMaFZwYBvBwEGCrNXBt', 'POD2c9T00lWXiG7zfQg1']; // 佳錡、鴻櫻、淑德
   const canClose = () => CLOSERS.includes(me) || !!APPROVERS[me];
   const ro = () => canClose() ? '' : ' disabled';
-  const NONCASH = [['card', '信用卡'], ['linepay', 'LinePay'], ['twpay', '台灣Pay'], ['online', '線上點餐金流'], ['uber', 'Uber Eats'], ['panda', 'foodpanda'], ['voucher', '現金券／商品券'], ['transfer', '匯款']];
-  const OUTS = [['goods', '營收入貨款'], ['boss', '營收入老闆'], ['tax', '稅金留存'], ['bank', '存銀行'], ['bossCollect', '老闆代收（外送款）']];
+  // 依紙本結帳單（2026-12-31 版，已拿掉百元餐車）：付款方式 D-2～D-7；transfer 是舊資料欄位，只算不顯示
+  const NONCASH = [['card', '信用卡 D-2'], ['linepay', 'Line Pay D-3'], ['twpay', '台灣 Pay D-4'], ['online', '線上點餐金流 D-5'], ['uber', 'Uber Eats D-6'], ['panda', '熊貓 D-6'], ['voucher', '現金券、商品券 D-7'], ['transfer', '匯款（舊）']];
+  const DEPOSITS = [['eCash', '現金 E-1'], ['eCard', '信用卡 E-2'], ['eLine', 'Line Pay E-3'], ['eTw', '台灣 Pay E-4'], ['eBank', '銀行轉帳 E-5']];
+  const TICKETS = ['社會局', '捐血', '椒麻雞兌換券', '50 元折價券', '百元折價券', '集點卡換便當'];
+  const CLOSE_TEXT = ['coupons', 'note', 'platNote'];
+  const OUTS = [['goods', '營收入貨款'], ['boss', '營收入老闆'], ['tax', '稅金'], ['bank', '存銀行'], ['bossCollect', '老闆代收（外送款）']];
   const CASH_ITEMS = { in: ['入貨款', '茂迪入帳', '老闆撥補', '其他收入'], out: ['入銀行', '老闆取走', '其他支出'] };
   let closeTab = 'form', closeDate = '', closeMsg = '', cashKind = 'out', cashItem = '', cashMsg = '', expMonth = null, expForm = null, expMsg = '', expOpen = '', expPhoto = null;
   const nOf = (v) => Math.round(+String(v || '').replace(/[^\d.-]/g, '') || 0);
@@ -1769,9 +1773,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function closeCalc(c) {
     const A = DENOMS.reduce((a, d) => a + d * nOf((c.A || {})[d]), 0), B = DENOMS.reduce((a, d) => a + d * nOf((c.B || {})[d]), 0);
     const C = nOf(c.pos) + nOf(c.other), non = NONCASH.reduce((a, [k]) => a + nOf(c[k]), 0);
-    const cashIn = C - non, should = A + cashIn, diff = B - should;
+    const E1 = nOf(c.eCash) + nOf(c.deposit), E = DEPOSITS.reduce((a, [k]) => a + nOf(c[k]), 0) + nOf(c.deposit);
+    const cashIn = C - non, should = A + cashIn + E1, diff = B - should;
+    const D1 = B - A - E1, D = D1 + non; // 實收現金 D1＝B－A（扣掉現金訂金）；合計 D 要等於應收 C
     const outs = OUTS.filter(([k]) => k !== 'bossCollect').reduce((a, [k]) => a + nOf(c[k]), 0);
-    return { A, B, C, non, cashIn, should, diff, left: B - outs };
+    return { A, B, C, non, cashIn, should, diff, D1, D, E, E1, left: B - outs };
   }
   function closeCardHtml() {
     const t = isoOf(today0()), c = S.closes[closeId(t)], y = S.closes[closeId(prevDay(t))];
@@ -1788,25 +1794,28 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const c = S.closes[closeId(closeDate)] || {}, sale = Object.values(S.sales).find((r) => r.date === closeDate);
     const prev = S.closes[closeId(prevDay(closeDate))], suggestA = prev ? closeCalc(prev).left : null;
     const v = (k) => c[k] != null && c[k] !== 0 ? c[k] : '';
+    const num = (k, n, full) => `<label${full ? ' class="full"' : ''}>${n}<input inputmode="numeric"${ro()} data-cf="${k}" value="${esc(v(k))}"></label>`;
+    const txt = (k, n, ph) => `<label class="full">${n}<input${ro()} data-cf="${k}" value="${esc(c[k] || '')}" style="text-align:left" placeholder="${ph || ''}"></label>`;
     const den = (box) => `<div class="den">${DENOMS.map((d) => `<label><span>${d}×</span><input inputmode="numeric"${ro()} data-cf="${box}.${d}" value="${esc(((c[box] || {})[d]) || '')}" placeholder="0"></label>`).join('')}</div>`;
+    const tk = c.tk || {};
     let h = `<div class="card"><div class="fld" style="margin-top:0"><label>結帳日期（麻豆店）</label><input type="date" id="cDate" value="${closeDate}"></div>
-      ${c.byName ? `<div class="sub" style="margin-top:8px">已由 ${esc(c.byName)} 結帳${c.reviewedBy ? `・✅ ${esc(c.reviewedBy)} 已審核` : ''}，可以修改後重新送出</div>` : ''}</div>`;
-    h += `<div class="card"><div class="sec">① 開店錢櫃 A<b id="cA">0</b></div>${den('A')}
+      ${c.byName ? `<div class="sub" style="margin-top:8px">結帳人員：${esc(c.byName)}${c.reviewedBy ? `・審核人員：✅ ${esc(c.reviewedBy)}` : '・還沒審核'}（可以修改後重新送出）</div>` : ''}</div>`;
+    h += `<div class="card"><div class="sec">開店 A<b id="cA">0</b></div>${den('A')}
       ${suggestA != null && !c.A ? `<div class="sub" style="margin-top:8px">💡 依昨天結帳推算，開店應該有 $${money(suggestA)}</div>` : ''}</div>`;
-    h += `<div class="card"><div class="sec">② 關班錢櫃 B<b id="cB">0</b></div>${den('B')}</div>`;
-    h += `<div class="card"><div class="sec">③ POS 結帳單</div>
+    h += `<div class="card"><div class="sec">關班 B<b id="cB">0</b></div>${den('B')}<div class="sub" style="margin-top:8px">小計 B ＝ A ＋ 實收現金 D1 ＋ 現金訂金 E-1</div></div>`;
+    h += `<div class="card"><div class="sec">應收金額 C（看 POS 結帳單）</div>
       ${sale && canClose() ? `<button class="mbtn gray" id="cFromDudu" style="margin:0 0 10px">⬇️ 從肚肚帶入（$${money(sale.total)}）</button>` : ''}
-      <div class="nums"><label class="full">營業收入 C-1（POS 機）<input inputmode="numeric"${ro()} data-cf="pos" value="${esc(v('pos'))}"></label>
-      <label class="full">營業外收入 C-2<input inputmode="numeric"${ro()} data-cf="other" value="${esc(v('other'))}"></label>
-      ${NONCASH.map(([k, n]) => `<label>${n}<input inputmode="numeric"${ro()} data-cf="${k}" value="${esc(v(k))}"></label>`).join('')}</div></div>`;
+      <div class="nums">${num('pos', '營業收入 C-1（POS「營業額」）', 1)}${num('other', '營業外收入 C-2', 1)}</div></div>`;
+    h += `<div class="card"><div class="sec">付款方式 D</div><div class="sub" style="margin:-4px 0 8px">現金 D-1 不用填，系統用「B－A」自動算</div>
+      <div class="nums">${NONCASH.filter(([k]) => k !== 'transfer' || nOf(c.transfer)).map(([k, n]) => num(k, n)).join('')}</div></div>`;
     h += `<div class="calc" id="cCalc"></div>`;
-    h += `<div class="card" style="margin-top:12px"><div class="sec">④ 錢的去向</div><div class="nums">
-      ${OUTS.map(([k, n]) => `<label>${n}<input inputmode="numeric"${ro()} data-cf="${k}" value="${esc(v(k))}"></label>`).join('')}</div>
-      <div class="sub" style="margin-top:8px">「營收入貨款」會自動記進現金簿</div></div>`;
-    h += `<div class="card"><div class="sec">⑤ 預收訂金・票券・備註</div><div class="nums">
-      <label>預收訂金<input inputmode="numeric"${ro()} data-cf="deposit" value="${esc(v('deposit'))}"></label><label>來客數<input inputmode="numeric"${ro()} data-cf="guests" value="${esc(v('guests'))}"></label>
-      <label class="full">票券（例如：椒麻雞兌換券 1 張）<input${ro()} data-cf="coupons" value="${esc(c.coupons || '')}" style="text-align:left"></label>
-      <label class="full">備註（例如：茂 80×16）<input${ro()} data-cf="note" value="${esc(c.note || '')}" style="text-align:left"></label></div></div>`;
+    h += `<div class="card" style="margin-top:12px"><div class="sec">預收訂金 E<b id="cE"></b></div><div class="nums">${DEPOSITS.map(([k, n]) => num(k, n)).join('')}</div>
+      <div class="sub" style="margin-top:8px">現金訂金 E-1 會放進錢櫃，所以算在關班 B 裡</div></div>`;
+    h += `<div class="card"><div class="sec">票券（張數）</div><div class="nums">${TICKETS.map((n) => `<label>${n}<input inputmode="numeric"${ro()} data-cf="tk.${n}" value="${esc(tk[n] || '')}"></label>`).join('')}
+      ${txt('coupons', '其他票券', '例如：蝦餅 1、折 200 1、折 10 6')}</div></div>`;
+    h += `<div class="card"><div class="sec">錢的去向・簽名</div><div class="nums">${OUTS.map(([k, n]) => num(k, n)).join('')}${num('ar', '月結應收帳款')}
+      ${txt('platNote', '第三平台備註')}${txt('note', '備註', '例如：茂 80×75、120×6')}</div>
+      <div class="sub" style="margin-top:8px">「營收入貨款」會自動記進現金簿；簽名就是登入的人（${esc(nameOf(me))}）</div></div>`;
     if (closeMsg) h += `<div class="pmsg ${closeMsg.startsWith('✅') ? 'good' : 'bad'}" style="margin:0 4px 8px">${closeMsg}</div>`;
     if (!canClose()) return h + `<div class="card sub" style="font-size:17px">👀 結帳單只有外場人員（${CLOSERS.map(nameOf).join('、')}）可以填寫，你可以看。</div>`;
     h += `<button class="mbtn" id="cSave">送出結帳</button>`;
@@ -1814,11 +1823,11 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return h;
   }
   function readCloseForm() {
-    const c = { A: {}, B: {} };
+    const c = { A: {}, B: {}, tk: {} };
     document.querySelectorAll('[data-cf]').forEach((el) => {
       const k = el.dataset.cf;
-      if (k.includes('.')) { const [box, d] = k.split('.'); if (nOf(el.value)) c[box][d] = nOf(el.value); }
-      else c[k] = (k === 'coupons' || k === 'note') ? el.value.trim() : nOf(el.value);
+      if (k.includes('.')) { const i = k.indexOf('.'), box = k.slice(0, i), d = k.slice(i + 1); if (nOf(el.value)) c[box][d] = nOf(el.value); }
+      else c[k] = CLOSE_TEXT.includes(k) ? el.value.trim() : nOf(el.value);
     });
     return c;
   }
@@ -1827,14 +1836,13 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const c = readCloseForm(), r = closeCalc(c), ok = r.diff === 0;
     $('cA').textContent = '$' + money(r.A); $('cB').textContent = '$' + money(r.B);
     box.className = 'calc' + (ok || !r.B ? '' : ' bad');
-    box.innerHTML = `<div class="r"><span>應收金額 C</span><span>$${money(r.C)}</span></div>
-      <div class="r"><span>− 非現金（刷卡、行動支付、平台）</span><span>$${money(r.non)}</span></div>
-      <div class="r"><span>＝ 現金收入</span><span>$${money(r.cashIn)}</span></div>
-      <div class="r"><span>＋ 開店錢櫃 A</span><span>$${money(r.A)}</span></div>
-      <div class="r"><span>＝ 應有現金</span><span>$${money(r.should)}</span></div>
-      <div class="r"><span>關班實點 B</span><span>$${money(r.B)}</span></div>
-      <div class="r big"><span>${!r.B ? '請點關班錢櫃' : ok ? '✅ OK，帳對了' : '⚠️ 現金差額'}</span><span class="${ok ? 'in' : 'out'}">${r.B ? (r.diff > 0 ? '+' : '') + money(r.diff) : ''}</span></div>
-      ${r.B ? `<div class="r"><span>扣掉去向後，錢櫃留下</span><span>$${money(r.left)}</span></div>` : ''}`;
+    if ($('cE')) $('cE').textContent = r.E ? '$' + money(r.E) : '';
+    box.innerHTML = `<div class="r"><span>實收現金 D1（B－A${r.E1 ? '－現金訂金' : ''}）</span><span>$${money(r.B ? r.D1 : 0)}</span></div>
+      <div class="r"><span>＋ 實收帳款 D2～D7</span><span>$${money(r.non)}</span></div>
+      <div class="r"><span>＝ 合計 D</span><span>$${money(r.B ? r.D : r.non)}</span></div>
+      <div class="r"><span>應收金額 C（C-1＋C-2）</span><span>$${money(r.C)}</span></div>
+      <div class="r big"><span>${!r.B ? '請點關班 B' : !r.C ? '請填 POS 營業收入 C-1' : ok ? '✅ 合計 D ＝ 應收 C，帳對了' : '⚠️ 合計 D 和應收 C 差'}</span><span class="${ok ? 'in' : 'out'}">${r.B && r.C ? (r.diff > 0 ? '+' : '') + money(r.diff) : ''}</span></div>
+      ${r.B ? `<div class="r"><span>扣掉錢的去向後，錢櫃留下（明天開店 A）</span><span>$${money(r.left)}</span></div>` : ''}`;
   }
   function saveCloseForm() {
     const c = readCloseForm(), r = closeCalc(c);
@@ -1853,7 +1861,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
   function restore(c) {
     document.querySelectorAll('[data-cf]').forEach((el) => {
       const k = el.dataset.cf;
-      if (k.includes('.')) { const [box, d] = k.split('.'); el.value = (c[box] || {})[d] || ''; } else el.value = c[k] || '';
+      if (k.includes('.')) { const i = k.indexOf('.'); el.value = (c[k.slice(0, i)] || {})[k.slice(i + 1)] || ''; } else el.value = c[k] || '';
     });
     updateCloseCalc();
   }
