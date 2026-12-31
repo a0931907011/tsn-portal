@@ -1793,8 +1793,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
       <div class="sub" style="font-size:16px;margin-top:6px">今天 ${st(c)}　昨天 ${st(y)}</div></button>`;
   }
   function viewClose() {
-    let h = `<div class="seg2"><button data-ct="form" class="${closeTab === 'form' ? 'on' : ''}">🧾 結帳</button><button data-ct="list" class="${closeTab === 'list' ? 'on' : ''}">📋 紀錄</button><button data-ct="cash" class="${closeTab === 'cash' ? 'on' : ''}">💰 現金簿</button><button data-ct="exp" class="${closeTab === 'exp' ? 'on' : ''}">🛒 支出</button></div>`;
-    return h + (closeTab === 'exp' ? viewExp() : closeTab === 'cash' ? viewCash() : closeTab === 'list' ? viewCloseList() : viewCloseForm());
+    let h = `<div class="seg2"><button data-ct="form" class="${closeTab === 'form' ? 'on' : ''}">🧾 結帳</button><button data-ct="list" class="${closeTab === 'list' ? 'on' : ''}">📋 紀錄</button><button data-ct="cash" class="${closeTab === 'cash' ? 'on' : ''}">💰 現金簿</button><button data-ct="exp" class="${closeTab === 'exp' ? 'on' : ''}">🛒 支出</button>${canFin() ? `<button data-ct="fin" class="${closeTab === 'fin' ? 'on' : ''}">📥 報表</button>` : ''}</div>`;
+    return h + (closeTab === 'fin' ? viewFin() : closeTab === 'exp' ? viewExp() : closeTab === 'cash' ? viewCash() : closeTab === 'list' ? viewCloseList() : viewCloseForm());
   }
   function viewCloseForm() {
     if (!closeDate) closeDate = isoOf(today0());
@@ -1949,6 +1949,77 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     const led = f.pay === 'register' ? { id: 'exp_' + id, date: f.date, kind: 'out', item: `${f.item}（支出）`, amount: amt, by: me, byName: nameOf(me), ts: Date.now(), src: 'exp' } : null;
     askPin(() => window.saveExp(e, led, expPhoto).then(() => { expMsg = `✅ 已記下：${f.item} $${money(amt)}${led ? '，已從現金簿扣掉' : ''}`; expForm = null; expPhoto = null; const d = parseIso(f.date); expMonth = new Date(d.getFullYear(), d.getMonth(), 1); render(); window.scrollTo(0, 0); })
       .catch(() => say('❌ 沒有存進去，請檢查網路再試一次')));
+  }
+
+  // ---------- 財務報表（給老闆、會計師）：每月或每年，畫面總表＋下載 Excel 可開的 CSV ----------
+  const canFin = () => canClose() || !!APPROVERS[me];
+  let finMode = 'month', finAnchor = null, finData = null, finKey = '', finMsg = '';
+  function finRange() {
+    const t = finAnchor || (finAnchor = new Date(today0().getFullYear(), today0().getMonth(), 1));
+    const a = finMode === 'year' ? new Date(t.getFullYear(), 0, 1) : new Date(t.getFullYear(), t.getMonth(), 1);
+    const b = finMode === 'year' ? new Date(t.getFullYear(), 11, 31) : new Date(t.getFullYear(), t.getMonth() + 1, 0);
+    return [isoOf(a), isoOf(b), finMode === 'year' ? `${t.getFullYear()}年` : `${t.getFullYear()}年${t.getMonth() + 1}月`];
+  }
+  function finLoad() {
+    const [a, b] = finRange(), k = a + b; if (finKey === k) return; finKey = k; finData = null;
+    window.loadFin(a, b).then((d) => { if (finKey === k) { finData = d; render(); } }).catch(() => { finMsg = '❌ 讀不到資料，請檢查網路'; render(); });
+  }
+  function cashBetween(a, b) {
+    const all = cashRows(), before = all.filter((e) => e.date < a), list = all.filter((e) => e.date >= a && e.date <= b);
+    const opening = before.length ? before[before.length - 1].bal : (+(S.cashCfg && S.cashCfg.opening) || 0);
+    return { opening, list, closing: list.length ? list[list.length - 1].bal : opening };
+  }
+  function viewFin() {
+    finLoad(); const [a, b, tag] = finRange();
+    let h = `<div class="seg2"><button data-fm="month" class="${finMode === 'month' ? 'on' : ''}">每月</button><button data-fm="year" class="${finMode === 'year' ? 'on' : ''}">全年</button></div>
+      <div class="yr"><div class="nav2"><button data-fn="-1">‹</button><b style="font-size:22px">${tag}</b><button data-fn="1">›</button></div></div>`;
+    if (finMsg) h += `<div class="pmsg bad" style="margin:0 4px 8px">${finMsg}</div>`;
+    if (!finData) return h + '<div class="card sub">讀取中…</div>';
+    const cl = finData.closes, ex = finData.exps, sum = (arr, f) => arr.reduce((x, y) => x + f(y), 0);
+    const R = cl.map((c) => [c, closeCalc(c)]), cash = cashBetween(a, b);
+    const row = (n, v, cls) => `<div class="r"><span>${n}</span><span class="${cls || ''}">$${money(v)}</span></div>`;
+    h += `<div class="card"><div class="sec">💵 營業（每日結帳 ${cl.length} 天）</div><div class="calc" style="margin:0">
+      ${row('營業收入 C（合計）', sum(R, ([, r]) => r.C))}${row('實收現金 D1', sum(R, ([, r]) => r.D1))}
+      ${NONCASH.filter(([k]) => sum(cl, (c) => nOf(c[k]))).map(([k, n]) => row(n, sum(cl, (c) => nOf(c[k])))).join('')}
+      ${row('預收訂金 E', sum(R, ([, r]) => r.E))}${row('營收入貨款', sum(cl, (c) => nOf(c.goods)))}${row('營收入老闆', sum(cl, (c) => nOf(c.boss)))}${row('稅金', sum(cl, (c) => nOf(c.tax)))}${row('存銀行', sum(cl, (c) => nOf(c.bank)))}
+      <div class="r big"><span>${R.filter(([, r]) => r.diff).length ? `⚠️ 有差額的天數 ${R.filter(([, r]) => r.diff).length} 天` : '✅ 每天帳都對'}</span><span>${money(sum(R, ([, r]) => r.diff))}</span></div></div>
+      <button class="mbtn gray" data-fdl="close">📥 下載每日結帳明細</button></div>`;
+    const cats = EXP_CATS.map((c) => [c, sum(ex.filter((e) => e.cat === c), (e) => e.amount)]).filter((x) => x[1]);
+    h += `<div class="card"><div class="sec">🛒 支出（${ex.length} 筆）<b>$${money(sum(ex, (e) => e.amount))}</b></div><div class="calc" style="margin:0">
+      ${cats.map(([c, v]) => row(c, v)).join('') || '<div class="sub">沒有支出</div>'}
+      ${EXP_PAY.filter(([k]) => ex.some((e) => e.pay === k)).map(([k, n]) => `<div class="r"><span class="sub">付款：${n}</span><span class="sub">$${money(sum(ex.filter((e) => e.pay === k), (e) => e.amount))}</span></div>`).join('')}
+      ${ex.some((e) => e.pay === 'advance' && !e.repaidAt) ? `<div class="r"><span class="out">員工代墊還沒還</span><span class="out">$${money(sum(ex.filter((e) => e.pay === 'advance' && !e.repaidAt), (e) => e.amount))}</span></div>` : ''}</div>
+      <button class="mbtn gray" data-fdl="exp">📥 下載支出明細</button></div>`;
+    h += `<div class="card"><div class="sec">💰 現金簿（零用金）</div><div class="calc" style="margin:0">
+      ${row('期初餘額', cash.opening)}${row('＋ 收入', sum(cash.list.filter((e) => e.kind === 'in'), (e) => e.amount), 'in')}${row('－ 支出', sum(cash.list.filter((e) => e.kind === 'out'), (e) => e.amount), 'out')}
+      <div class="r big"><span>期末餘額</span><span>$${money(cash.closing)}</span></div></div>
+      <button class="mbtn gray" data-fdl="cash">📥 下載現金簿</button></div>
+      <button class="mbtn" data-fdl="all">📥 三份一起下載</button>
+      <div class="card sub">下載的檔案用 Excel 或 Google 試算表就能打開，可以直接傳給老闆或會計師。</div>`;
+    return h;
+  }
+  function finDownload(kind) {
+    const [a, b, tag] = finRange(), cl = finData.closes, ex = finData.exps, by = `（${nameOf(me)} 下載）`;
+    if (kind === 'all') { ['close', 'exp', 'cash'].forEach((k, i) => setTimeout(() => finDownload(k), i * 700)); return; }
+    if (kind === 'close') {
+      const head = ['日期', '開店A', '關班B', '營業收入C-1', '營業外收入C-2', '應收C', '實收現金D-1', ...NONCASH.map(([, n]) => n), '合計D', '差額', ...DEPOSITS.map(([, n]) => '訂金' + n), ...TICKETS.map((n) => '票券' + n), '其他票券', ...OUTS.map(([, n]) => n), '月結應收帳款', '第三平台備註', '備註', '結帳人員', '審核人員'];
+      const rows = [head].concat(cl.map((c) => { const r = closeCalc(c); return [c.date, r.A, r.B, nOf(c.pos), nOf(c.other), r.C, r.D1, ...NONCASH.map(([k]) => nOf(c[k])), r.D, r.diff, ...DEPOSITS.map(([k]) => nOf(c[k]) + (k === 'eCash' ? nOf(c.deposit) : 0)), ...TICKETS.map((n) => nOf((c.tk || {})[n])), c.coupons || '', ...OUTS.map(([k]) => nOf(c[k])), nOf(c.ar), c.platNote || '', c.note || '', c.byName || '', c.reviewedBy || '']; }));
+      const tot = (i) => rows.slice(1).reduce((x, r) => x + (+r[i] || 0), 0);
+      rows.push(['合計', '', '', ...head.slice(3).map((_, j) => typeof rows[1]?.[j + 3] === 'number' ? tot(j + 3) : '')]);
+      return csvDownload(`泰膳娘每日結帳_${tag}.csv`, rows);
+    }
+    if (kind === 'exp') {
+      const rows = [['日期', '類別', '買了什麼', '廠商', '金額', '付款方式', '代墊還款', '單據', '發票號碼', '有附照片', '記帳人', '審核', '備註']]
+        .concat(ex.map((e) => [e.date, e.cat, e.item, e.vendor || '', e.amount, payName(e.pay), e.pay === 'advance' ? (e.repaidAt ? '已還 ' + e.repaidAt.slice(0, 10) : '未還') : '', e.doc || '', e.invoiceNo || '', e.hasPhoto ? '有' : '', e.byName || '', e.reviewedBy || '', e.note || '']));
+      rows.push([]); rows.push(['類別合計']); EXP_CATS.forEach((c) => { const v = ex.filter((e) => e.cat === c).reduce((x, e) => x + e.amount, 0); if (v) rows.push(['', c, '', '', v]); });
+      rows.push(['', '總計', '', '', ex.reduce((x, e) => x + e.amount, 0)]);
+      return csvDownload(`泰膳娘支出明細_${tag}.csv`, rows);
+    }
+    const c = cashBetween(a, b);
+    const rows = [['日期', '摘要', '備註', '收入', '支出', '餘額', '簽名', '記帳時間', '來源'], ['', '期初餘額', '', '', '', c.opening, '', '', '']]
+      .concat(c.list.map((e) => [e.date, String(e.item).replace(/（支出）$/, ''), e.note || '', e.kind === 'in' ? e.amount : '', e.kind === 'out' ? e.amount : '', e.bal, e.byName || '', e.ts ? new Date(e.ts).toLocaleString('zh-TW', { hour12: false }) : '', e.src === 'close' ? '每日結帳' : e.src === 'exp' ? '支出' : '手動']));
+    rows.push(['', '期末餘額', '', c.list.filter((e) => e.kind === 'in').reduce((x, e) => x + e.amount, 0), c.list.filter((e) => e.kind === 'out').reduce((x, e) => x + e.amount, 0), c.closing, by]);
+    return csvDownload(`泰膳娘現金簿_${tag}.csv`, rows);
   }
 
   // 現金簿（取代紙本：日期、摘要、收入、支出、餘額、簽名）
@@ -2535,6 +2606,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (b.dataset.ck) { cashKind = b.dataset.ck; cashItem = ''; return render(); }
     if (b.dataset.ci) { cashItem = b.dataset.ci; $('cashItemIn').value = cashItem; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); return; }
     if (b.id === 'cashAdd') return canClose() && addCash();
+    if (b.dataset.fm) { finMode = b.dataset.fm; finMsg = ''; return render(); }
+    if (b.dataset.fn) { const t = finAnchor; finAnchor = finMode === 'year' ? new Date(t.getFullYear() + +b.dataset.fn, t.getMonth(), 1) : new Date(t.getFullYear(), t.getMonth() + +b.dataset.fn, 1); finMsg = ''; return render(); }
+    if (b.dataset.fdl) return finData && finDownload(b.dataset.fdl);
     if (b.dataset.cashbuy) { closeTab = 'exp'; expForm = { date: isoOf(today0()), pay: 'register', doc: '發票' }; expPhoto = null; expMsg = ''; window.scrollTo(0, 0); return render(); }
     if (b.id === 'cashOpen') {
       const amt = prompt('期初現金餘額（例如紙本最後一行的餘額）：', (S.cashCfg && S.cashCfg.opening) || ''); if (amt === null) return;
@@ -2673,6 +2747,7 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     window.saveCash = (e) => { S.cash.push(Object.assign({ id: 'c' + Date.now() }, e)); return Promise.resolve(); };
     window.deleteCash = (id) => { S.cash = S.cash.filter((x) => x.id !== id); render(); return Promise.resolve(); };
     window.saveCashCfg = (c) => { S.cashCfg = c; render(); return Promise.resolve(); };
+    window.loadFin = (a, b) => Promise.resolve({ closes: Object.values(S.closes).filter((c) => c.date >= a && c.date <= b).sort((x, y) => x.date.localeCompare(y.date)), exps: S.exps.filter((e) => e.date >= a && e.date <= b).sort((x, y) => x.date.localeCompare(y.date)) });
     S.exps = D.exps || []; S.expPhotos = {};
     window.saveExp = (e, led, ph) => { S.exps.push(e); if (led) S.cash.push(led); if (ph) S.expPhotos[e.id] = ph; return Promise.resolve(); };
     window.loadExpPhoto = (id) => Promise.resolve(S.expPhotos[id]);
@@ -2782,6 +2857,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
         return b.commit();
       };
       window.reviewClose = (id, u) => db.collection('tsn_close').doc(id).set(u, { merge: true });
+      window.loadFin = (a, b) => Promise.all(['tsn_close', 'tsn_expenses'].map((c) => db.collection(c).where('date', '>=', a).where('date', '<=', b).get()))
+        .then(([c, e]) => ({ closes: c.docs.map((d) => d.data()).sort((x, y) => x.date.localeCompare(y.date)), exps: e.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => x.date.localeCompare(y.date)) }));
       window.saveCash = (e) => e.id ? db.collection('tsn_cash').doc(e.id).set(e) : db.collection('tsn_cash').add(e);
       window.deleteCash = (id) => db.collection('tsn_cash').doc(id).delete();
       window.saveCashCfg = (c) => db.collection('tsn_config').doc('cash').set(c, { merge: true });
