@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#12372a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="泰膳娘">
-<title>泰膳娘夥伴（新版預覽）</title>
+<title>泰膳娘夥伴</title>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -283,10 +283,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
 <body>
 <div class="top">
   <div class="logo">泰</div>
-  <div><h1>泰膳娘夥伴</h1><div class="who" id="who">新版畫面預覽</div></div>
+  <div><h1>泰膳娘夥伴</h1><div class="who" id="who"></div></div>
   <button class="me" id="meBtn" hidden></button>
 </div>
-<div class="demo">🧪 新版試用中：<b>填寫的資料都會真的記錄</b></div>
 <main id="main"><div class="loading">班表載入中…</div></main>
 <nav class="nav" id="nav" hidden>
   <button data-tab="today"><span class="ic">🏠</span>今天</button>
@@ -2461,9 +2460,9 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     if (S.needLogin) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '員工登入'; main.innerHTML = viewLogin(); return; }
     if (S.err) { main.innerHTML = `<div class="err">${esc(S.err)}</div>`; return; }
     if (!S.ready.emps || !S.ready.shifts) { main.innerHTML = '<div class="loading">班表載入中…</div>'; return; }
-    if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = '新版畫面預覽'; main.innerHTML = viewPick(); return; }
+    if (!me || !S.emps[me]) { $('nav').hidden = true; $('meBtn').hidden = true; $('who').textContent = ''; main.innerHTML = viewPick(); return; }
     $('nav').hidden = false; $('meBtn').hidden = false; $('meBtn').textContent = canSwitch() ? nameOf(me) + ' ▾' : nameOf(me) + '・登出';
-    $('who').textContent = (S.emps[me].role || '') + '・新版預覽';
+    $('who').textContent = S.emps[me].role || '';
     document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab || ((tab === 'req' || tab === 'quest' || tab === 'intro' || tab === 'report' || tab === 'ann' || tab === 'onboard') && b.dataset.tab === 'mine') || ((tab === 'fs' || tab === 'thanks' || tab === 'orders') && b.dataset.tab === 'today') || ((tab === 'plan' || tab === 'sales' || tab === 'close') && b.dataset.tab === 'today')));
     main.innerHTML = tab === 'today' ? viewToday() : tab === 'mine' ? viewMine() : tab === 'shop' ? viewShop() : tab === 'leave' ? viewLeave() : tab === 'req' ? viewReq() : tab === 'plan' ? viewPlan() : tab === 'sales' ? viewSales() : tab === 'close' ? viewClose() : tab === 'quest' ? viewQuest() : tab === 'intro' ? viewIntro() : tab === 'thanks' ? viewThanks() : tab === 'orders' ? viewOrders() : tab === 'report' ? viewReport() : tab === 'ann' ? viewAnn() : tab === 'onboard' ? viewOnboard() : tab === 'fs' ? viewFs() : viewPunch();
     const on = document.querySelector('#strip .on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
