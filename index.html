@@ -2384,6 +2384,8 @@ main{padding:14px 14px calc(96px + env(safe-area-inset-bottom));max-width:640px;
     return (pe && pe.pin) || '0000';
   }
   function askPin(then) {
+    // 已經用自己的員工編號＋密碼登入，就不用再打 PIN（2027-01-01：員工反應打卡要輸入 PIN 很困擾）
+    if (S.authId && me === S.authId) return then();
     if (localStorage.getItem('tsn_punch_ok_' + me) === pinOf(me)) return then();
     const m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = `<div class="box"><h3>${esc(nameOf(me))}，請輸入 PIN</h3><div class="sub">第一次在這支手機打卡需要確認身分（不知道 PIN 請問主管）</div><input class="pin" id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off"><div id="pinErr" class="pmsg bad"></div><button class="mbtn" id="pinOk">確定</button><button class="mbtn gray" id="pinNo">取消</button></div>`;
